@@ -1,0 +1,15 @@
+.venv/
+venv/
+__pycache__/
+*.py[codz]
+*$py.class
+.pytest_cache/
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+.env
+.env.*
+!.env.example
+.git/
+tests/

@@ -8,7 +8,7 @@ from app.core.database import get_db
 from app.core import security
 from app.core.config import settings
 from app.models.models import User
-from app.schemas.user import UserCreate, UserResponse, Token
+from app.schemas.user import UserCreate, UserCurrencyPreferencesUpdate, UserResponse, Token
 from app.api.deps import get_current_user
 
 router = APIRouter()
@@ -31,6 +31,8 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)) -> Any:
         email=user_in.email,
         username=user_in.username,
         password_hash=security.get_password_hash(user_in.password),
+        display_currency=user_in.display_currency,
+        reporting_currency=user_in.reporting_currency,
     )
     db.add(user)
     db.commit()
@@ -66,3 +68,45 @@ def read_users_me(current_user: User = Depends(get_current_user)) -> Any:
     Get current user.
     """
     return current_user
+
+
+def _apply_currency_preferences(
+    preferences: UserCurrencyPreferencesUpdate,
+    db: Session,
+    current_user: User,
+) -> User:
+    update_data = preferences.model_dump(exclude_unset=True)
+    if "display_currency" in update_data:
+        if update_data["display_currency"] is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="display_currency cannot be null",
+            )
+        current_user.display_currency = update_data["display_currency"]
+
+    if "reporting_currency" in update_data:
+        current_user.reporting_currency = update_data["reporting_currency"]
+
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+
+@router.patch("/me/preferences", response_model=UserResponse)
+def patch_user_preferences(
+    preferences: UserCurrencyPreferencesUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """Update display and/or reporting currency preferences for the authenticated user."""
+    return _apply_currency_preferences(preferences, db, current_user)
+
+
+@router.put("/me/preferences", response_model=UserResponse)
+def put_user_preferences(
+    preferences: UserCurrencyPreferencesUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """Update display and/or reporting currency preferences for the authenticated user."""
+    return _apply_currency_preferences(preferences, db, current_user)

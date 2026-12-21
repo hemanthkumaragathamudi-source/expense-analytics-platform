@@ -1,15 +1,38 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
-from typing import List
+from typing import List, Optional
 from sqlalchemy import delete
 
 from app.core.database import get_db
-from app.models.models import Category, User
+from app.models.models import Category, CategoryType, User
 from app.schemas.category import CategoryCreate, CategoryResponse, CategoryUpdate
 from app.api.deps import get_current_user
 
 router = APIRouter()
+
+
+def _ensure_unique_category(
+    db: Session,
+    user_id: int,
+    name: str,
+    cat_type: CategoryType,
+    exclude_category_id: Optional[int] = None,
+) -> None:
+    """Enforce (user_id, name, type) uniqueness matching uix_user_category_name_type."""
+    query = db.query(Category).filter(
+        Category.user_id == user_id,
+        Category.name == name,
+        Category.type == cat_type,
+    )
+    if exclude_category_id is not None:
+        query = query.filter(Category.id != exclude_category_id)
+    if query.first():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Category with this name and type already exists for this user",
+        )
+
 
 @router.post("/", response_model=CategoryResponse, status_code=status.HTTP_201_CREATED)
 def create_category(
@@ -17,17 +40,7 @@ def create_category(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    # Check for uniqueness of name for this user
-    existing_category = db.query(Category).filter(
-        Category.user_id == current_user.id,
-        Category.name == category.name
-    ).first()
-
-    if existing_category:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Category with this name already exists for this user"
-        )
+    _ensure_unique_category(db, current_user.id, category.name, category.type)
 
     db_category = Category(
         **category.model_dump(),
@@ -69,18 +82,29 @@ def update_category(
 
     update_data = category_update.model_dump(exclude_unset=True)
 
-    # Check uniqueness if name is updated
-    if "name" in update_data and update_data["name"] != db_category.name:
-        existing_category = db.query(Category).filter(
-            Category.user_id == current_user.id,
-            Category.name == update_data["name"]
-        ).first()
+    if "name" in update_data and update_data["name"] is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Category name cannot be null",
+        )
+    if "type" in update_data and update_data["type"] is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Category type cannot be null",
+        )
 
-        if existing_category:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Category with this name already exists for this user"
-            )
+    new_name = update_data.get("name", db_category.name)
+    new_type = update_data.get("type", db_category.type)
+
+    # Check (user_id, name, type) uniqueness when name or type changes, excluding current record
+    if new_name != db_category.name or new_type != db_category.type:
+        _ensure_unique_category(
+            db,
+            current_user.id,
+            new_name,
+            new_type,
+            exclude_category_id=category_id,
+        )
 
     for key, value in update_data.items():
         setattr(db_category, key, value)

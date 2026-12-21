@@ -255,3 +255,172 @@ def test_dashboard_category_ownership_isolation(db, client_with_db, test_user, o
     assert any(t["category_name"] == "Test User Cat" for t in data["recent_transactions"])
     assert not any(t["category_name"] == "Other User Cat" for t in data["recent_transactions"])
     assert any(t["category_name"] == "Unknown" for t in data["recent_transactions"])
+
+
+def test_dashboard_multicurrency_conversion_missing_rates_and_budget_breakdown(
+    db, client_with_db, test_user, other_user
+):
+    from decimal import Decimal
+    from app.models.models import ExchangeRate
+
+    test_user.display_currency = "INR"
+    test_user.reporting_currency = "USD"
+    db.commit()
+
+    # Create 6 expense categories so one budget sits outside top-5 spending_by_category
+    cats = []
+    for idx in range(6):
+        c = Category(user_id=test_user.id, name=f"Cat{idx}", type=CategoryType.EXPENSE)
+        cats.append(c)
+    db.add_all(cats)
+    db.commit()
+    for c in cats:
+        db.refresh(c)
+
+    # Seed historical USD/INR rates (0.012 on Mar 10, 0.010 on Mar 20, month-end Mar 31 = 0.0125)
+    # Plus JPY rate ONLY owned by other_user (must NOT be used for test_user -> JPY remains missing!)
+    db.add_all(
+        [
+            ExchangeRate(
+                user_id=None,
+                base_currency="INR",
+                quote_currency="USD",
+                rate=Decimal("0.01200000"),
+                rate_date=date(2025, 3, 10),
+                source="frankfurter",
+            ),
+            ExchangeRate(
+                user_id=None,
+                base_currency="INR",
+                quote_currency="USD",
+                rate=Decimal("0.01000000"),
+                rate_date=date(2025, 3, 20),
+                source="frankfurter",
+            ),
+            ExchangeRate(
+                user_id=other_user.id,
+                base_currency="JPY",
+                quote_currency="USD",
+                rate=Decimal("0.00670000"),
+                rate_date=date(2025, 3, 20),
+                source="manual",
+            ),
+        ]
+    )
+
+    # Transactions across Cat0..Cat3 so Cat4 (1.20 USD) and Cat5 are smallest
+    for idx, amt in enumerate([500, 400, 300, 200]):
+        db.add(
+            Transaction(
+                user_id=test_user.id,
+                date=date(2025, 3, 10),
+                category_id=cats[idx].id,
+                amount=Decimal(str(amt)),
+                currency="USD",
+                transaction_type=TransactionType.EXPENSE,
+                description=f"Spend {idx}",
+            )
+        )
+
+    # Cat4 has 100 INR on Mar 10 (converts to 1.20 USD, smallest so outside top-5!)
+    db.add(
+        Transaction(
+            user_id=test_user.id,
+            date=date(2025, 3, 10),
+            category_id=cats[4].id,
+            amount=Decimal("100.00"),
+            currency="INR",
+            transaction_type=TransactionType.EXPENSE,
+            description="Outside top-5 INR spend",
+        )
+    )
+
+    # Cat5 has 1,000 INR on Mar 10 (converts to 12.00 USD) + 500 JPY (missing rate!)
+    db.add_all(
+        [
+            Transaction(
+                user_id=test_user.id,
+                date=date(2025, 3, 10),
+                category_id=cats[5].id,
+                amount=Decimal("1000.00"),
+                currency="INR",
+                transaction_type=TransactionType.EXPENSE,
+                description="Converted INR spend",
+            ),
+            Transaction(
+                user_id=test_user.id,
+                date=date(2025, 3, 20),
+                category_id=cats[5].id,
+                amount=Decimal("500"),
+                currency="JPY",
+                transaction_type=TransactionType.EXPENSE,
+                description="Missing rate JPY spend",
+            ),
+        ]
+    )
+
+    # Budgets on Cat4 (fully convertible, outside top-5) and Cat5 (has missing JPY rate)
+    db.add_all(
+        [
+            Budget(
+                user_id=test_user.id,
+                category_id=cats[4].id,
+                amount=Decimal("1000.00"),
+                currency="INR",
+                month=3,
+                year=2025,
+            ),
+            Budget(
+                user_id=test_user.id,
+                category_id=cats[5].id,
+                amount=Decimal("10000.00"),
+                currency="INR",
+                month=3,
+                year=2025,
+            ),
+        ]
+    )
+    db.commit()
+
+    resp = client_with_db.get("/api/dashboard/?month=3&year=2025")
+    assert resp.status_code == 200
+    data = resp.json()
+
+    assert data["reporting_currency"] == "USD"
+    assert data["display_currency"] == "INR"
+    assert data["has_missing_rates"] is True
+    assert data["missing_rate_currencies"] == ["JPY"]
+    assert data["unconverted_transaction_count"] == 1
+    assert data["unconverted_totals_by_currency"] == {
+        "JPY": {"EXPENSE": 500.0}
+    }
+    # 500+400+300+200 USD + 1.20 USD (Cat4) + 12.00 USD (Cat5 INR) = 1413.20 USD (500 JPY excluded!)
+    assert data["summary"]["expenses"] == 1413.2
+    assert data["summary"]["transaction_count"] == 7
+    assert data["summary"]["converted_transaction_count"] == 6
+
+    # Cat4 is outside top-5 spending_by_category (Cat0,1,2,3,5,Other) OR exact breakdown still tracks 1.20 USD!
+    by_cat = {item["category_name"]: item for item in data["budget_breakdown"]}
+    assert set(by_cat.keys()) == {"Cat4", "Cat5"}
+    assert by_cat["Cat4"]["currency"] == "INR"
+    assert by_cat["Cat4"]["converted_amount"] == 10.0
+    assert by_cat["Cat4"]["converted_spent_amount"] == 1.2
+    assert by_cat["Cat4"]["conversion_missing"] is False
+
+    # Cat5 refuses partial spending sum when JPY rate is missing
+    assert by_cat["Cat5"]["currency"] == "INR"
+    assert by_cat["Cat5"]["converted_amount"] == 100.0
+    assert by_cat["Cat5"]["converted_spent_amount"] is None
+    assert by_cat["Cat5"]["conversion_missing"] is True
+    assert by_cat["Cat5"]["missing_rate_currencies"] == ["JPY"]
+
+    # Insight uses currency codes, never hardcoded currency symbols
+    assert "₹" not in data["insight"]["description"]
+    assert "$" not in data["insight"]["description"]
+    assert "USD" in data["insight"]["description"]
+
+    # Explicit reporting_currency override without mutating saved user preference
+    override_resp = client_with_db.get("/api/dashboard/?month=3&year=2025&reporting_currency=INR")
+    assert override_resp.status_code == 200
+    assert override_resp.json()["reporting_currency"] == "INR"
+    assert test_user.reporting_currency == "USD"

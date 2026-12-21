@@ -1,11 +1,16 @@
-fastapi
-uvicorn
-pytest
-httpx
-sqlalchemy
-pydantic-settings
-email-validator
-passlib[bcrypt]
-pyjwt
-python-multipart
+# Core application & database runtime dependencies (pinned for reproducibility)
+alembic==1.20.1
 bcrypt==4.0.1
+dnspython==2.9.2
+email-validator==2.3.0
+fastapi==0.162.0
+httpx==0.28.1
+passlib[bcrypt]==1.7.4
+psycopg[binary]==3.3.10
+pydantic==2.14.2
+pydantic-settings==2.16.2
+pyjwt==2.15.1
+pytest==9.2.0
+python-multipart==0.0.33
+sqlalchemy==2.1.6
+uvicorn==0.54.0
