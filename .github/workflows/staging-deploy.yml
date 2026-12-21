@@ -1,0 +1,120 @@
+name: Staging Deploy
+
+on:
+  workflow_run:
+    workflows: ["CI Validation"]
+    branches: [develop]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-staging:
+    name: Build, Migrate & Deploy Staging
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    environment: staging
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE_NAME: ${{ vars.CONTAINER_REGISTRY_IMAGE || format('ghcr.io/{0}/etracker-backend', github.repository_owner) }}
+      IMAGE_TAG: sha-${{ github.event.workflow_run.head_sha || github.sha }}
+
+    steps:
+      - name: Checkout validated commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Check staging deployment readiness configuration
+        id: config
+        run: |
+          if [ "${{ vars.STAGING_DEPLOY_ENABLED }}" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Staging deploy skipped: set GitHub environment variable STAGING_DEPLOY_ENABLED=true and configure hosting secrets to activate."
+          fi
+
+      - name: Record previous staging image digest (recovery reference)
+        if: steps.config.outputs.enabled == 'true'
+        run: |
+          echo "Recording current staging image metadata prior to rollout for rollback reference."
+          docker manifest inspect "${{ env.IMAGE_NAME }}:staging-latest" > previous_image_manifest.json 2>/dev/null || echo "No prior staging-latest tag found."
+
+      - name: Log in to GitHub Container Registry
+        if: steps.config.outputs.enabled == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build & Push Commit-SHA Backend Container Image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: ${{ steps.config.outputs.enabled == 'true' }}
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
+            ${{ env.IMAGE_NAME }}:staging-latest
+
+      - name: Trigger pre-migration database snapshot hook
+        if: steps.config.outputs.enabled == 'true' && env.HAS_BACKUP_HOOK == 'true'
+        env:
+          HAS_BACKUP_HOOK: ${{ secrets.STAGING_BACKUP_HOOK_URL != '' }}
+          BACKUP_HOOK_URL: ${{ secrets.STAGING_BACKUP_HOOK_URL }}
+        run: |
+          curl -fsS -X POST "$BACKUP_HOOK_URL"
+
+      - name: Set up Python 3.13 for Migrations & Smoke Tests
+        if: steps.config.outputs.enabled == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Run Staging Alembic Upgrade & Payment-Method Seed
+        if: steps.config.outputs.enabled == 'true'
+        working-directory: backend
+        env:
+          ENVIRONMENT: staging
+          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+        run: |
+          pip install -r requirements.txt
+          alembic upgrade head
+          alembic check
+          python -m app.scripts.seed_payment_methods
+
+      - name: Trigger Provider-Independent Staging Deploy Hook
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          DEPLOY_HOOK_URL: ${{ secrets.STAGING_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$DEPLOY_HOOK_URL" ]; then
+            echo "STAGING_DEPLOY_HOOK_URL secret is missing." >&2
+            exit 1
+          fi
+          curl -fsS -X POST "$DEPLOY_HOOK_URL" \
+            -H "Content-Type: application/json" \
+            -d "{\"image\": \"${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}\", \"sha\": \"${{ github.event.workflow_run.head_sha || github.sha }}\"}"
+
+      - name: Run Staging Smoke Tests
+        if: steps.config.outputs.enabled == 'true'
+        working-directory: backend
+        env:
+          STAGING_API_URL: ${{ vars.STAGING_API_URL }}
+        run: |
+          if [ -z "$STAGING_API_URL" ]; then
+            echo "STAGING_API_URL variable is missing." >&2
+            exit 1
+          fi
+          python -m app.scripts.staging_smoke_test --base-url "$STAGING_API_URL"

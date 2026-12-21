@@ -1,0 +1,64 @@
+# Local staging-like development stack (PostgreSQL + Backend API)
+# Usage:
+#   cp backend/.env.example backend/.env
+#   docker compose up --build
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-etracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-etracker_local_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-etracker_staging}
+    ports:
+      - "5432:5432"
+    volumes:
+      - etracker_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-etracker} -d ${POSTGRES_DB:-etracker_staging}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-staging}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-etracker}:${POSTGRES_PASSWORD:-etracker_local_dev}@postgres:5432/${POSTGRES_DB:-etracker_staging}
+    command:
+      [
+        "sh",
+        "-c",
+        "alembic upgrade head && python -m app.scripts.seed_payment_methods",
+      ]
+    restart: "no"
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-staging}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-etracker}:${POSTGRES_PASSWORD:-etracker_local_dev}@postgres:5432/${POSTGRES_DB:-etracker_staging}
+      SECRET_KEY: ${SECRET_KEY:-local-compose-secret-key-at-least-32-chars}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ENABLE_DOCS: ${ENABLE_DOCS:-true}
+      DB_CONNECT_TIMEOUT_SECONDS: ${DB_CONNECT_TIMEOUT_SECONDS:-10}
+      DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS:-30000}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+    ports:
+      - "8000:8000"
+
+volumes:
+  etracker_pgdata:
