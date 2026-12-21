@@ -5,6 +5,7 @@ class Transaction {
   final int categoryId;
   final String? description;
   final double amount;
+  final String currency;
   final String transactionType;
   final int? paymentMethodId;
   final String? notes;
@@ -18,6 +19,7 @@ class Transaction {
     required this.categoryId,
     this.description,
     required this.amount,
+    this.currency = 'INR',
     required this.transactionType,
     this.paymentMethodId,
     this.notes,
@@ -33,6 +35,7 @@ class Transaction {
       categoryId: json['category_id'] as int,
       description: json['description'] as String?,
       amount: (json['amount'] as num).toDouble(),
+      currency: (json['currency'] as String? ?? 'INR').toUpperCase(),
       transactionType: json['transaction_type'] as String,
       paymentMethodId: json['payment_method_id'] as int?,
       notes: json['notes'] as String?,
@@ -47,6 +50,7 @@ class Transaction {
       'category_id': categoryId,
       if (description != null) 'description': description,
       'amount': amount,
+      'currency': currency,
       'transaction_type': transactionType,
       if (paymentMethodId != null) 'payment_method_id': paymentMethodId,
       if (notes != null) 'notes': notes,

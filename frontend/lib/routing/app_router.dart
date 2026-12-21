@@ -12,9 +12,11 @@ import '../features/transactions/models/transaction.dart';
 import '../features/budgets/budgets_screen.dart';
 import '../features/analytics/analytics_screen.dart';
 import '../features/profile/profile_screen.dart';
+import '../features/exchange_rates/exchange_rates_screen.dart';
 import '../features/categories/categories_screen.dart';
 import '../features/payment_methods/payment_methods_screen.dart';
 import '../features/settings/settings_screen.dart';
+import '../features/historical_import/historical_import_screen.dart';
 
 class AppRouter {
   final AuthState authState;
@@ -60,20 +62,22 @@ class AppRouter {
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          // Wrap the loading state in the shell or check at the root level?
-          // If status is loading and we got here, it's safe to just show the shell
-          // or a loading indicator. The redirect guard handles the real protection.
-          if (authState.status == AuthStatus.loading || authState.status == AuthStatus.initial) {
-             return const Scaffold(body: Center(child: CircularProgressIndicator()));
-          }
-          return MainShell(navigationShell: navigationShell);
+          return ListenableBuilder(
+            listenable: authState,
+            builder: (context, _) {
+              if (authState.status == AuthStatus.loading || authState.status == AuthStatus.initial) {
+                return const Scaffold(body: Center(child: CircularProgressIndicator()));
+              }
+              return MainShell(navigationShell: navigationShell);
+            },
+          );
         },
         branches: [
           StatefulShellBranch(
             routes: [
               GoRoute(
                 path: '/',
-                builder: (context, state) => const HomeScreen(),
+                builder: (context, state) => HomeScreen(authState: authState),
               ),
             ],
           ),
@@ -105,7 +109,7 @@ class AppRouter {
             routes: [
               GoRoute(
                 path: '/budgets',
-                builder: (context, state) => const BudgetsScreen(),
+                builder: (context, state) => BudgetsScreen(authState: authState),
               ),
             ],
           ),
@@ -133,7 +137,17 @@ class AppRouter {
                   ),
                   GoRoute(
                     path: 'settings',
-                    builder: (context, state) => const SettingsScreen(),
+                    builder: (context, state) => SettingsScreen(authState: authState),
+                  ),
+                  GoRoute(
+                    path: 'exchange-rates',
+                    builder: (context, state) => ExchangeRatesScreen(
+                      defaultBaseCurrency: authState.effectiveReportingCurrency,
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'import-data',
+                    builder: (context, state) => HistoricalImportScreen(authState: authState),
                   ),
                 ],
               ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/utils/app_currency.dart';
 import '../models/dashboard.dart';
 
 class InsightCard extends StatelessWidget {
@@ -13,19 +14,22 @@ class InsightCard extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Card(
       elevation: 0,
-      color: Colors.grey.shade100,
+      color: colorScheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.grey.shade300, width: 1),
+        side: BorderSide(color: colorScheme.outline, width: 1),
       ),
       child: Padding(
         padding: AppSpacing.paddingLg,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.lightbulb_outline, color: Colors.grey.shade800),
+            Icon(Icons.lightbulb_outline, color: colorScheme.onSurface),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
@@ -34,13 +38,18 @@ class InsightCard extends StatelessWidget {
                   if (insight.title != null && insight.title!.isNotEmpty)
                     Text(
                       insight.title!,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: colorScheme.onSurface,
+                      ),
                     ),
                   if (insight.title != null && insight.title!.isNotEmpty)
                     const SizedBox(height: AppSpacing.xs),
                   Text(
-                    insight.description!,
-                    style: Theme.of(context).textTheme.bodyMedium,
+                    AppCurrency.normalizeDisplayText(insight.description!),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurface,
+                    ),
                   ),
                 ],
               ),

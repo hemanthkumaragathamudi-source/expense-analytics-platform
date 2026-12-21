@@ -75,5 +75,20 @@ void main() {
 
       verify(() => mockState.updatePaymentMethod(1, 'Card')).called(1);
     });
+
+    testWidgets('actions render cleanly without overflow on narrow screens (360dp)', (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(buildDialog(null));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cancel'), findsOneWidget);
+      expect(find.text('Save'), findsOneWidget);
+      final saveSize = tester.getSize(find.widgetWithText(ElevatedButton, 'Save'));
+      expect(saveSize.width, lessThan(200));
+      expect(tester.takeException(), isNull);
+    });
   });
 }

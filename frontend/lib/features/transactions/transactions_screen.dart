@@ -6,7 +6,9 @@ import 'states/transactions_state.dart';
 import 'widgets/transaction_list_item.dart';
 
 class TransactionsScreen extends StatefulWidget {
-  const TransactionsScreen({super.key});
+  final TransactionsState? state;
+
+  const TransactionsScreen({super.key, this.state});
 
   @override
   State<TransactionsScreen> createState() => _TransactionsScreenState();
@@ -19,15 +21,19 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   @override
   void initState() {
     super.initState();
-    _transactionsState = TransactionsState();
-    _transactionsState.loadData();
+    _transactionsState = widget.state ?? TransactionsState();
+    if (widget.state == null) {
+      _transactionsState.loadData();
+    }
     _searchController = TextEditingController(text: _transactionsState.searchQuery);
   }
 
   @override
   void dispose() {
     _searchController.dispose();
-    _transactionsState.dispose();
+    if (widget.state == null) {
+      _transactionsState.dispose();
+    }
     super.dispose();
   }
 
@@ -101,8 +107,6 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Transactions'),
-        elevation: 0,
-        backgroundColor: Colors.transparent,
       ),
       body: ListenableBuilder(
         listenable: _transactionsState,
@@ -116,47 +120,44 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 _buildSearch(context),
                 _buildFilters(context),
                 if (_transactionsState.isLoading && _transactionsState.transactions.isEmpty)
-                  const Expanded(child: Center(child: CircularProgressIndicator()))
+                  _buildScrollableStatus(
+                    const CircularProgressIndicator(),
+                  )
                 else if (_transactionsState.error != null && _transactionsState.transactions.isEmpty)
-                  Expanded(
-                    child: Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text('Failed to load data', style: Theme.of(context).textTheme.bodyLarge),
-                          TextButton(
-                            onPressed: _transactionsState.loadData,
-                            child: const Text('Retry'),
-                          ),
-                        ],
-                      ),
+                  _buildScrollableStatus(
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text('Failed to load data', style: Theme.of(context).textTheme.bodyLarge),
+                        TextButton(
+                          onPressed: _transactionsState.loadData,
+                          child: const Text('Retry'),
+                        ),
+                      ],
                     ),
                   )
                 else if (_transactionsState.transactions.isEmpty)
-                  const Expanded(
-                    child: Center(
-                      child: Text('No transactions found.'),
-                    ),
+                  _buildScrollableStatus(
+                    const Text('No transactions found.'),
                   )
                 else if (displayedTransactions.isEmpty)
-                  Expanded(
-                    child: Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Text('No transactions match your filters.'),
-                          const SizedBox(height: AppSpacing.md),
-                          TextButton(
-                            onPressed: _transactionsState.clearFilters,
-                            child: const Text('Clear filters'),
-                          ),
-                        ],
-                      ),
+                  _buildScrollableStatus(
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Text('No transactions match your filters.'),
+                        const SizedBox(height: AppSpacing.md),
+                        TextButton(
+                          onPressed: _transactionsState.clearFilters,
+                          child: const Text('Clear filters'),
+                        ),
+                      ],
                     ),
                   )
                 else
                   Expanded(
                     child: ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.only(bottom: 80), // space for FAB
                       itemCount: displayedTransactions.length,
                       separatorBuilder: (context, index) => const Divider(height: 1),
@@ -184,6 +185,22 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           }
         },
         child: const Icon(Icons.add),
+      ),
+    );
+  }
+
+  Widget _buildScrollableStatus(Widget child) {
+    return Expanded(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Center(child: child),
+            ),
+          );
+        },
       ),
     );
   }

@@ -18,7 +18,7 @@ void main() {
 
   group('CategoriesRepository', () {
     test('getCategories returns list of Categories on success', () async {
-      when(() => mockApiClient.get('/categories/')).thenAnswer(
+      when(() => mockApiClient.get('/api/categories/')).thenAnswer(
         (_) async => http.Response(
           jsonEncode([
             {
@@ -37,11 +37,11 @@ void main() {
 
       expect(categories.length, 1);
       expect(categories.first.name, 'Groceries');
-      verify(() => mockApiClient.get('/categories/')).called(1);
+      verify(() => mockApiClient.get('/api/categories/')).called(1);
     });
 
     test('getCategories throws exception on failure', () async {
-      when(() => mockApiClient.get('/categories/')).thenAnswer(
+      when(() => mockApiClient.get('/api/categories/')).thenAnswer(
         (_) async => http.Response('Error', 500),
       );
 
@@ -49,7 +49,7 @@ void main() {
     });
 
     test('createCategory returns a new Category on success', () async {
-      when(() => mockApiClient.post('/categories/', body: {'name': 'New Cat', 'type': 'EXPENSE'}))
+      when(() => mockApiClient.post('/api/categories/', body: {'name': 'New Cat', 'type': 'EXPENSE'}))
           .thenAnswer(
         (_) async => http.Response(
           jsonEncode({
@@ -67,11 +67,11 @@ void main() {
 
       expect(category.id, 2);
       expect(category.name, 'New Cat');
-      verify(() => mockApiClient.post('/categories/', body: {'name': 'New Cat', 'type': 'EXPENSE'})).called(1);
+      verify(() => mockApiClient.post('/api/categories/', body: {'name': 'New Cat', 'type': 'EXPENSE'})).called(1);
     });
 
     test('updateCategory returns updated Category on success', () async {
-      when(() => mockApiClient.put('/categories/1', body: {'name': 'Updated Cat', 'type': 'INCOME'}))
+      when(() => mockApiClient.put('/api/categories/1', body: {'name': 'Updated Cat', 'type': 'INCOME'}))
           .thenAnswer(
         (_) async => http.Response(
           jsonEncode({
@@ -89,17 +89,17 @@ void main() {
 
       expect(category.name, 'Updated Cat');
       expect(category.type, 'INCOME');
-      verify(() => mockApiClient.put('/categories/1', body: {'name': 'Updated Cat', 'type': 'INCOME'})).called(1);
+      verify(() => mockApiClient.put('/api/categories/1', body: {'name': 'Updated Cat', 'type': 'INCOME'})).called(1);
     });
 
     test('deleteCategory completes successfully on success', () async {
-      when(() => mockApiClient.delete('/categories/1')).thenAnswer(
+      when(() => mockApiClient.delete('/api/categories/1')).thenAnswer(
         (_) async => http.Response('', 204),
       );
 
       await repository.deleteCategory(1);
 
-      verify(() => mockApiClient.delete('/categories/1')).called(1);
+      verify(() => mockApiClient.delete('/api/categories/1')).called(1);
     });
   });
 }

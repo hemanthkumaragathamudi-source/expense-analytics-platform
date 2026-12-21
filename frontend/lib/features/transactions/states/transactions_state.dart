@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/sync/app_data_sync.dart';
 import '../models/transaction.dart';
 import '../repositories/transactions_repository.dart';
 import '../repositories/categories_repository.dart';
@@ -10,9 +11,12 @@ enum TransactionFilterType { all, expense, income }
 enum TransactionSortOption { newest, oldest, amountHighest, amountLowest }
 
 class TransactionsState extends ChangeNotifier {
+  static const int _tabIndex = 1;
+
   final TransactionsRepository _transactionsRepository;
   final CategoriesRepository _categoriesRepository;
   final PaymentMethodsRepository _paymentMethodsRepository;
+  final AppDataSync _sync;
 
   List<Transaction> _transactions = [];
   Map<int, Category> _categoriesMap = {};
@@ -29,18 +33,34 @@ class TransactionsState extends ChangeNotifier {
   TransactionSortOption _sortOption = TransactionSortOption.newest;
 
   bool _isDisposed = false;
+  int _syncedRevision = 0;
+  int _syncedCategoriesRevision = 0;
 
   TransactionsState({
     TransactionsRepository? transactionsRepository,
     CategoriesRepository? categoriesRepository,
     PaymentMethodsRepository? paymentMethodsRepository,
+    AppDataSync? dataSync,
   })  : _transactionsRepository = transactionsRepository ?? TransactionsRepository(),
         _categoriesRepository = categoriesRepository ?? CategoriesRepository(),
-        _paymentMethodsRepository = paymentMethodsRepository ?? PaymentMethodsRepository();
+        _paymentMethodsRepository = paymentMethodsRepository ?? PaymentMethodsRepository(),
+        _sync = dataSync ?? AppDataSync.instance {
+    _syncedRevision = _sync.transactionsRevision;
+    _syncedCategoriesRevision = _sync.categoriesRevision;
+    _sync.addListener(_onSyncChanged);
+  }
+
+  void _onSyncChanged() {
+    if (_isDisposed || _isLoading) return;
+    if (_syncedRevision < _sync.transactionsRevision && _sync.isTabActive(_tabIndex)) {
+      loadData();
+    }
+  }
 
   @override
   void dispose() {
     _isDisposed = true;
+    _sync.removeListener(_onSyncChanged);
     super.dispose();
   }
 
@@ -64,15 +84,18 @@ class TransactionsState extends ChangeNotifier {
   }
 
   Future<void> loadData() async {
+    final targetRevision = _sync.transactionsRevision;
+    final targetCategoriesRevision = _sync.categoriesRevision;
     _isLoading = true;
     _error = null;
-    notifyListeners();
+    if (!_isDisposed) notifyListeners();
 
     try {
-      // Load categories and payment methods once
-      if (_categoriesMap.isEmpty) {
+      // Load categories on first fetch or after category mutations/imports
+      if (_categoriesMap.isEmpty || _syncedCategoriesRevision < targetCategoriesRevision) {
         final categories = await _categoriesRepository.getCategories();
         _categoriesMap = {for (var c in categories) c.id: c};
+        _syncedCategoriesRevision = targetCategoriesRevision;
       }
       if (_paymentMethods.isEmpty) {
         try {
@@ -95,7 +118,7 @@ class TransactionsState extends ChangeNotifier {
         transactionType: typeParam,
         categoryId: _selectedCategoryId,
       );
-
+      _syncedRevision = targetRevision;
     } catch (e) {
       _error = e.toString();
     } finally {
@@ -202,14 +225,15 @@ class TransactionsState extends ChangeNotifier {
 
   Future<void> deleteTransaction(int id) async {
     _isLoading = true;
-    notifyListeners();
+    if (!_isDisposed) notifyListeners();
     try {
       await _transactionsRepository.deleteTransaction(id);
+      _sync.notifyTransactionsChanged();
       await loadData();
     } catch (e) {
       _error = e.toString();
       _isLoading = false;
-      notifyListeners();
+      if (!_isDisposed) notifyListeners();
       rethrow;
     }
   }

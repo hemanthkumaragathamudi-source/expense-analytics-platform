@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/utils/app_currency.dart';
+import '../../core/widgets/missing_rate_banner.dart';
+import '../auth/auth_state.dart';
 import 'states/budgets_state.dart';
 import 'models/budget.dart';
 import 'widgets/budget_card.dart';
@@ -8,7 +12,10 @@ import 'widgets/budget_summary_card.dart';
 import 'widgets/budget_form_modal.dart';
 
 class BudgetsScreen extends StatefulWidget {
-  const BudgetsScreen({super.key});
+  final BudgetsState? budgetsState;
+  final AuthState? authState;
+
+  const BudgetsScreen({super.key, this.budgetsState, this.authState});
 
   @override
   State<BudgetsScreen> createState() => _BudgetsScreenState();
@@ -20,13 +27,17 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
   @override
   void initState() {
     super.initState();
-    _budgetsState = BudgetsState();
-    _budgetsState.loadData();
+    _budgetsState = widget.budgetsState ?? BudgetsState();
+    if (widget.budgetsState == null) {
+      _budgetsState.loadData();
+    }
   }
 
   @override
   void dispose() {
-    _budgetsState.dispose();
+    if (widget.budgetsState == null) {
+      _budgetsState.dispose();
+    }
     super.dispose();
   }
 
@@ -42,23 +53,32 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
           budget: budget,
           categories: _budgetsState.categories,
           currentMonth: _budgetsState.currentMonth,
-          onSave: (categoryId, amount, month, year) async {
+          initialCurrency:
+              budget?.currency ?? widget.authState?.displayCurrency ?? AppCurrency.defaultCode,
+          onSaveWithCurrency: (categoryId, amount, currency, month, year) async {
+            final bool success;
             if (budget == null) {
-              await _budgetsState.addBudget(
+              success = await _budgetsState.addBudget(
                 categoryId: categoryId,
                 amount: amount,
+                currency: currency,
                 month: month,
                 year: year,
               );
             } else {
-              await _budgetsState.editBudget(
+              success = await _budgetsState.editBudget(
                 budget.id,
                 categoryId: categoryId,
                 amount: amount,
+                currency: currency,
                 month: month,
                 year: year,
               );
             }
+            if (!success) {
+              throw Exception(_budgetsState.mutationError ?? 'Failed to save budget');
+            }
+            return true;
           },
         );
       },
@@ -68,18 +88,28 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
   void _confirmDelete(Budget budget) {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Delete Budget'),
         content: const Text('Are you sure you want to delete this budget?'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _budgetsState.deleteBudget(budget.id);
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              final success = await _budgetsState.deleteBudget(budget.id);
+              if (!success && mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      _budgetsState.mutationError ?? 'Failed to delete budget',
+                    ),
+                    backgroundColor: Theme.of(context).colorScheme.error,
+                  ),
+                );
+              }
             },
             child: const Text('Delete', style: TextStyle(color: Colors.red)),
           ),
@@ -95,8 +125,6 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Budgets'),
-        elevation: 0,
-        backgroundColor: Colors.transparent,
       ),
       body: ListenableBuilder(
         listenable: _budgetsState,
@@ -133,7 +161,17 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                     delegate: SliverChildListDelegate([
                       _buildMonthSelector(context),
                       const SizedBox(height: AppSpacing.lg),
-                      BudgetSummaryCard(budgetSummary: dashboardData?.budget),
+                      if (dashboardData != null && dashboardData.hasMissingRates) ...[
+                        MissingRateBanner(
+                          dashboard: dashboardData,
+                          onManageRates: () => context.push('/profile/exchange-rates'),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                      ],
+                      BudgetSummaryCard(
+                        budgetSummary: dashboardData?.budget,
+                        currency: dashboardData?.reportingCurrency ?? AppCurrency.defaultCode,
+                      ),
                       const SizedBox(height: AppSpacing.lg),
                       if (currentBudgets.isEmpty)
                         Center(
@@ -151,10 +189,13 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                         ...currentBudgets.map((budget) {
                           final category = _budgetsState.categories.where((c) => c.id == budget.categoryId).firstOrNull;
                           final spending = dashboardData?.spendingByCategory.where((s) => s.categoryId == budget.categoryId).firstOrNull;
+                          final breakdownItem = dashboardData?.budgetBreakdown.where((b) => b.budgetId == budget.id).firstOrNull;
                           return BudgetCard(
                             budget: budget,
                             category: category,
                             categorySpending: spending,
+                            budgetItem: breakdownItem,
+                            reportingCurrency: dashboardData?.reportingCurrency ?? AppCurrency.defaultCode,
                             onEdit: () => _showBudgetForm(budget),
                             onDelete: () => _confirmDelete(budget),
                           );

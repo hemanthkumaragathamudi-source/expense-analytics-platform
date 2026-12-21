@@ -1,16 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/app_currency.dart';
 import '../models/dashboard.dart';
-import 'package:intl/intl.dart';
 
 class SpendingChart extends StatelessWidget {
   final List<CategorySpending> spending;
+  final String currency;
 
-  const SpendingChart({super.key, required this.spending});
+  const SpendingChart({
+    super.key,
+    required this.spending,
+    this.currency = AppCurrency.defaultCode,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     if (spending.isEmpty) {
       return Card(
         child: Padding(
@@ -18,26 +26,17 @@ class SpendingChart extends StatelessWidget {
           child: Center(
             child: Text(
               'No spending data for this month.',
-              style: Theme.of(context).textTheme.bodyMedium,
+              style: theme.textTheme.bodyMedium,
             ),
           ),
         ),
       );
     }
 
-    final colors = [
-      Colors.grey.shade900,
-      Colors.grey.shade800,
-      Colors.grey.shade700,
-      Colors.grey.shade600,
-      Colors.grey.shade500,
-      Colors.grey.shade400,
-    ];
+    final colors = AppColors.chartPalette(theme.brightness);
 
     final sortedSpending = List<CategorySpending>.from(spending)
       ..sort((a, b) => b.amount.compareTo(a.amount));
-
-    final currencyFormatter = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
     return Card(
       child: Padding(
@@ -97,10 +96,8 @@ class SpendingChart extends StatelessWidget {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  '${data.categoryName} — ${currencyFormatter.format(data.amount)} — ${data.percentage.toStringAsFixed(2)}%',
-                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    fontFamily: 'IBM Plex Mono',
-                                  ),
+                                  '${data.categoryName} — ${AppCurrency.format(data.amount, currency: currency)} — ${data.percentage.toStringAsFixed(2)}%',
+                                  style: AppTypography.monoStyle(theme.textTheme.bodySmall),
                                 ),
                               ),
                             ],

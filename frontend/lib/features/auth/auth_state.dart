@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/sync/app_data_sync.dart';
 import 'auth_repository.dart';
 import 'models/user.dart';
 
@@ -22,6 +23,31 @@ class AuthState extends ChangeNotifier {
   AuthStatus get status => _status;
   User? get user => _user;
   String? get errorMessage => _errorMessage;
+  String get displayCurrency => _user?.displayCurrency ?? 'INR';
+  String get effectiveReportingCurrency => _user?.effectiveReportingCurrency ?? displayCurrency;
+
+  Future<bool> updateCurrencyPreferences({
+    String? displayCurrency,
+    String? reportingCurrency,
+    bool clearReportingCurrency = false,
+  }) async {
+    try {
+      final updatedUser = await _authRepository.updateCurrencyPreferences(
+        displayCurrency: displayCurrency,
+        reportingCurrency: reportingCurrency,
+        clearReportingCurrency: clearReportingCurrency,
+      );
+      _user = updatedUser;
+      _errorMessage = null;
+      AppDataSync.instance.notifyCurrencyPreferencesChanged();
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _errorMessage = _formatError(e);
+      notifyListeners();
+      return false;
+    }
+  }
 
   Future<void> checkAuthentication() async {
     _status = AuthStatus.loading;
@@ -44,37 +70,59 @@ class AuthState extends ChangeNotifier {
     notifyListeners();
   }
 
+  String _formatError(Object error) {
+    if (error is AuthException) {
+      return error.message;
+    }
+    final text = error.toString().trim();
+    if (text.startsWith('Exception: ')) {
+      return text.substring('Exception: '.length);
+    }
+    if (text.isEmpty) {
+      return 'An unexpected authentication error occurred.';
+    }
+    return text;
+  }
+
   Future<bool> login(String username, String password) async {
+    if (_status == AuthStatus.loading) return false;
+
     _status = AuthStatus.loading;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      await _authRepository.login(username, password);
+      await _authRepository.login(username.trim(), password);
       _user = await _authRepository.getCurrentUser();
       _status = AuthStatus.authenticated;
       notifyListeners();
       return true;
     } catch (e) {
       _status = AuthStatus.unauthenticated;
-      _errorMessage = e.toString();
+      _errorMessage = _formatError(e);
       notifyListeners();
       return false;
     }
   }
 
   Future<bool> register(String username, String email, String password) async {
+    if (_status == AuthStatus.loading) return false;
+
     _status = AuthStatus.loading;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      await _authRepository.register(username, email, password);
+      await _authRepository.register(username.trim(), email.trim(), password);
       // Auto-login after successful registration
-      return await login(username, password);
+      await _authRepository.login(username.trim(), password);
+      _user = await _authRepository.getCurrentUser();
+      _status = AuthStatus.authenticated;
+      notifyListeners();
+      return true;
     } catch (e) {
       _status = AuthStatus.unauthenticated;
-      _errorMessage = e.toString();
+      _errorMessage = _formatError(e);
       notifyListeners();
       return false;
     }
@@ -85,12 +133,15 @@ class AuthState extends ChangeNotifier {
     notifyListeners();
 
     await _authRepository.logout();
+    AppDataSync.instance.reset();
     _user = null;
+    _errorMessage = null;
     _status = AuthStatus.unauthenticated;
     notifyListeners();
   }
 
   void clearError() {
+    if (_errorMessage == null) return;
     _errorMessage = null;
     notifyListeners();
   }

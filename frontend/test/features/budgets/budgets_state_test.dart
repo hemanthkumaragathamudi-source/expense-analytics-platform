@@ -9,11 +9,55 @@ import 'package:etracker/features/transactions/models/category.dart';
 
 class MockBudgetsRepository extends BudgetsRepository {
   bool getBudgetsCalled = false;
+  List<Budget> budgetsResult = [];
+  Exception? getBudgetsError;
+  Exception? createError;
+  Exception? updateError;
+  Exception? deleteError;
 
   @override
   Future<List<Budget>> getBudgets() async {
     getBudgetsCalled = true;
-    return [];
+    if (getBudgetsError != null) throw getBudgetsError!;
+    return List.from(budgetsResult);
+  }
+
+  @override
+  Future<Budget> createBudget({
+    required int categoryId,
+    required double amount,
+    required int month,
+    required int year,
+  }) async {
+    if (createError != null) throw createError!;
+    final b = Budget(id: 1, userId: 1, categoryId: categoryId, amount: amount, month: month, year: year);
+    budgetsResult.add(b);
+    return b;
+  }
+
+  @override
+  Future<Budget> updateBudget(
+    int id, {
+    int? categoryId,
+    double? amount,
+    int? month,
+    int? year,
+  }) async {
+    if (updateError != null) throw updateError!;
+    return Budget(
+      id: id,
+      userId: 1,
+      categoryId: categoryId ?? 1,
+      amount: amount ?? 100,
+      month: month ?? DateTime.now().month,
+      year: year ?? DateTime.now().year,
+    );
+  }
+
+  @override
+  Future<void> deleteBudget(int id) async {
+    if (deleteError != null) throw deleteError!;
+    budgetsResult.removeWhere((b) => b.id == id);
   }
 }
 
@@ -94,6 +138,56 @@ void main() {
       // Cannot go to future month
       state.nextMonth();
       expect(state.currentMonth.month, initialMonth.month);
+    });
+
+    test('failed create followed by deleting last budget leaves load error clean for empty state', () async {
+      final now = DateTime.now();
+      mockBudgetsRepo.budgetsResult = [
+        Budget(id: 1, userId: 1, categoryId: 1, amount: 500, month: now.month, year: now.year),
+      ];
+      await state.loadData();
+      expect(state.budgets, hasLength(1));
+
+      mockBudgetsRepo.createError = Exception('A budget for this category, month, and year already exists');
+      expect(
+        await state.addBudget(categoryId: 1, amount: 500, month: now.month, year: now.year),
+        isFalse,
+      );
+      expect(state.mutationError, 'A budget for this category, month, and year already exists');
+      expect(state.error, isNull);
+
+      expect(await state.deleteBudget(1), isTrue);
+      expect(state.budgets, isEmpty);
+      expect(state.error, isNull);
+      expect(state.mutationError, isNull);
+    });
+
+    test('failed edit followed by deleting last budget clears stale mutation error', () async {
+      final now = DateTime.now();
+      mockBudgetsRepo.budgetsResult = [
+        Budget(id: 1, userId: 1, categoryId: 1, amount: 500, month: now.month, year: now.year),
+      ];
+      await state.loadData();
+
+      mockBudgetsRepo.updateError = Exception('Invalid budget amount');
+      expect(
+        await state.editBudget(1, categoryId: 1, amount: 700, month: now.month, year: now.year),
+        isFalse,
+      );
+      expect(state.mutationError, 'Invalid budget amount');
+
+      expect(await state.deleteBudget(1), isTrue);
+      expect(state.budgets, isEmpty);
+      expect(state.error, isNull);
+      expect(state.mutationError, isNull);
+    });
+
+    test('genuine loadData failure preserves clean load error', () async {
+      mockBudgetsRepo.getBudgetsError = Exception('Network timeout');
+      await state.loadData();
+
+      expect(state.budgets, isEmpty);
+      expect(state.error, 'Network timeout');
     });
   });
 }

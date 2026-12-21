@@ -40,13 +40,16 @@ class _PaymentMethodFormDialogState extends State<PaymentMethodFormDialog> {
     final name = _nameController.text.trim();
     final isEditing = widget.paymentMethod != null;
 
+    final messenger = ScaffoldMessenger.of(context);
+    final errorColor = Theme.of(context).colorScheme.error;
+
     final success = isEditing
         ? await widget.state.updatePaymentMethod(widget.paymentMethod!.id, name)
         : await widget.state.createPaymentMethod(name);
 
     if (success && mounted) {
       Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         SnackBar(
           content: Text(
             isEditing
@@ -56,10 +59,10 @@ class _PaymentMethodFormDialogState extends State<PaymentMethodFormDialog> {
         ),
       );
     } else if (mounted && widget.state.error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         SnackBar(
           content: Text(widget.state.error!),
-          backgroundColor: Theme.of(context).colorScheme.error,
+          backgroundColor: errorColor,
         ),
       );
       widget.state.clearError();
@@ -72,22 +75,24 @@ class _PaymentMethodFormDialogState extends State<PaymentMethodFormDialog> {
       title: Text(widget.paymentMethod == null
           ? 'Add Payment Method'
           : 'Edit Payment Method'),
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppTextField(
-              controller: _nameController,
-              labelText: 'Name',
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Name is required';
-                }
-                return null;
-              },
-            ),
-          ],
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppTextField(
+                controller: _nameController,
+                labelText: 'Name',
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Name is required';
+                  }
+                  return null;
+                },
+              ),
+            ],
+          ),
         ),
       ),
       actions: [
@@ -99,6 +104,7 @@ class _PaymentMethodFormDialogState extends State<PaymentMethodFormDialog> {
         ),
         AppButton(
           text: 'Save',
+          fullWidth: false,
           isLoading: widget.state.isLoading,
           onPressed: _submit,
         ),
