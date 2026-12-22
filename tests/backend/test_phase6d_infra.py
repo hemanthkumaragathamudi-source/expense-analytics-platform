@@ -167,6 +167,14 @@ def test_health_and_readiness_endpoints(db: Session, tmp_path):
         uninit_resp = client.get("/api/ready")
         assert uninit_resp.status_code == 503
         assert uninit_resp.json()["migrations"] == "schema_missing"
+
+        # Simulated post-downgrade DB with empty alembic_version and users table returns 503
+        empty_sess.execute(text("CREATE TABLE users (id INTEGER PRIMARY KEY)"))
+        empty_sess.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"))
+        empty_sess.commit()
+        pending_resp = client.get("/api/ready")
+        assert pending_resp.status_code == 503
+        assert pending_resp.json()["migrations"] == "pending"
     finally:
         empty_sess.close()
         empty_engine.dispose()

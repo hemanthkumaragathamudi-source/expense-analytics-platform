@@ -5,7 +5,7 @@ from pathlib import Path
 os.environ.setdefault("SECRET_KEY", "test-secret-key-12345678901234567890123456789012")
 
 import pytest
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -58,6 +58,8 @@ def pytest_collection_modifyitems(config, items):
 @pytest.fixture(scope="function")
 def db():
     Base.metadata.drop_all(bind=engine)
+    with engine.begin() as conn:
+        conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
     Base.metadata.create_all(bind=engine)
     db_session = TestingSessionLocal()
 
