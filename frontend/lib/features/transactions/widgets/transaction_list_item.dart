@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/app_currency.dart';
 import '../models/transaction.dart';
 
 class TransactionListItem extends StatelessWidget {
@@ -17,9 +20,9 @@ class TransactionListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final isIncome = transaction.transactionType.toUpperCase() == 'INCOME';
-    final amountColor = isIncome ? Colors.green.shade700 : null;
-    final sign = isIncome ? '+' : '-';
+    final amountColor = isIncome ? AppColors.income(context) : null;
 
     return InkWell(
       onTap: onTap,
@@ -29,10 +32,11 @@ class TransactionListItem extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             CircleAvatar(
-              backgroundColor: Colors.grey.shade200,
+              backgroundColor: theme.colorScheme.primaryContainer,
+              foregroundColor: theme.colorScheme.onPrimaryContainer,
               child: Icon(
                 isIncome ? Icons.arrow_downward : Icons.arrow_upward,
-                color: Colors.grey.shade700,
+                color: theme.colorScheme.onPrimaryContainer,
                 size: 20,
               ),
             ),
@@ -62,9 +66,13 @@ class TransactionListItem extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '$sign\$${transaction.amount.toStringAsFixed(2)}',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontFamily: 'IBM Plex Mono',
+                  AppCurrency.formatSigned(
+                    transaction.amount,
+                    isIncome: isIncome,
+                    currency: transaction.currency,
+                  ),
+                  style: AppTypography.monoStyle(
+                    theme.textTheme.titleMedium,
                     fontWeight: FontWeight.bold,
                     color: amountColor,
                   ),

@@ -60,17 +60,35 @@ def test_create_category(client_with_db):
     assert "id" in data
     assert "user_id" in data
 
-def test_create_category_duplicate_name(client_with_db):
-    client_with_db.post(
+def test_create_category_duplicate_same_name_and_type_rejected(client_with_db):
+    first = client_with_db.post(
         "/api/categories/",
         json={"name": "Duplicate", "type": "EXPENSE"}
     )
+    assert first.status_code == 201
 
-    response = client_with_db.post(
+    duplicate = client_with_db.post(
         "/api/categories/",
-        json={"name": "Duplicate", "type": "INCOME"}
+        json={"name": "Duplicate", "type": "EXPENSE"}
     )
-    assert response.status_code == 400
+    assert duplicate.status_code == 400
+
+
+def test_create_category_same_name_different_type_succeeds(client_with_db):
+    expense_resp = client_with_db.post(
+        "/api/categories/",
+        json={"name": "Other", "type": "EXPENSE"}
+    )
+    assert expense_resp.status_code == 201
+
+    income_resp = client_with_db.post(
+        "/api/categories/",
+        json={"name": "Other", "type": "INCOME"}
+    )
+    assert income_resp.status_code == 201
+    assert income_resp.json()["id"] != expense_resp.json()["id"]
+    assert income_resp.json()["name"] == "Other"
+    assert income_resp.json()["type"] == "INCOME"
 
 def test_create_category_unauthorized(db):
     def override_get_db():
@@ -205,3 +223,126 @@ def test_delete_category_with_transactions(client_with_db, db):
     delete_response = client_with_db.delete(f"/api/categories/{cat_id}")
     assert delete_response.status_code == 400
     assert "referenced" in delete_response.json()["detail"].lower()
+
+
+def test_update_category_excludes_self_from_duplicate_check(client_with_db):
+    create_resp = client_with_db.post(
+        "/api/categories/",
+        json={"name": "SelfCheck", "type": "EXPENSE"},
+    )
+    cat_id = create_resp.json()["id"]
+
+    # Updating with the exact same name and type must succeed
+    update_resp = client_with_db.put(
+        f"/api/categories/{cat_id}",
+        json={"name": "SelfCheck", "type": "EXPENSE"},
+    )
+    assert update_resp.status_code == 200
+    assert update_resp.json()["name"] == "SelfCheck"
+    assert update_resp.json()["type"] == "EXPENSE"
+
+
+def test_update_category_name_conflict_same_type_rejected_and_different_type_allowed(client_with_db, db):
+    cat_a_expense = client_with_db.post(
+        "/api/categories/",
+        json={"name": "Alpha", "type": "EXPENSE"},
+    ).json()
+    cat_b_expense = client_with_db.post(
+        "/api/categories/",
+        json={"name": "Beta", "type": "EXPENSE"},
+    ).json()
+    cat_c_income = client_with_db.post(
+        "/api/categories/",
+        json={"name": "Gamma", "type": "INCOME"},
+    ).json()
+
+    # Renaming Beta(EXPENSE) -> Alpha(EXPENSE) conflicts with existing Alpha(EXPENSE)
+    conflict_resp = client_with_db.put(
+        f"/api/categories/{cat_b_expense['id']}",
+        json={"name": "Alpha"},
+    )
+    assert conflict_resp.status_code == 400
+
+    db.expire_all()
+    unchanged = db.query(Category).filter(Category.id == cat_b_expense["id"]).first()
+    assert unchanged.name == "Beta"
+    assert unchanged.type == CategoryType.EXPENSE
+
+    # Renaming Gamma(INCOME) -> Alpha(INCOME) succeeds despite Alpha(EXPENSE) existing
+    allowed_resp = client_with_db.put(
+        f"/api/categories/{cat_c_income['id']}",
+        json={"name": "Alpha"},
+    )
+    assert allowed_resp.status_code == 200
+    assert allowed_resp.json()["name"] == "Alpha"
+    assert allowed_resp.json()["type"] == "INCOME"
+
+
+def test_update_category_type_change_duplicate_rejected_and_unique_allowed(client_with_db, db):
+    cat_expense = client_with_db.post(
+        "/api/categories/",
+        json={"name": "Bonus", "type": "EXPENSE"},
+    ).json()
+    client_with_db.post(
+        "/api/categories/",
+        json={"name": "Bonus", "type": "INCOME"},
+    )
+    cat_unique = client_with_db.post(
+        "/api/categories/",
+        json={"name": "Refund", "type": "EXPENSE"},
+    ).json()
+
+    # Changing Bonus(EXPENSE) -> INCOME must be rejected cleanly with 400 (not 500 IntegrityError)
+    conflict_resp = client_with_db.put(
+        f"/api/categories/{cat_expense['id']}",
+        json={"type": "INCOME"},
+    )
+    assert conflict_resp.status_code == 400
+
+    db.expire_all()
+    unchanged = db.query(Category).filter(Category.id == cat_expense["id"]).first()
+    assert unchanged.type == CategoryType.EXPENSE
+
+    # Changing Refund(EXPENSE) -> INCOME when no Refund(INCOME) exists succeeds
+    ok_resp = client_with_db.put(
+        f"/api/categories/{cat_unique['id']}",
+        json={"type": "INCOME"},
+    )
+    assert ok_resp.status_code == 200
+    assert ok_resp.json()["name"] == "Refund"
+    assert ok_resp.json()["type"] == "INCOME"
+
+
+def test_update_category_explicit_null_name_or_type_rejected(client_with_db, db):
+    cat_id = client_with_db.post(
+        "/api/categories/",
+        json={"name": "Utilities", "type": "EXPENSE"},
+    ).json()["id"]
+
+    null_name = client_with_db.put(f"/api/categories/{cat_id}", json={"name": None})
+    assert null_name.status_code == 422
+
+    null_type = client_with_db.put(f"/api/categories/{cat_id}", json={"type": None})
+    assert null_type.status_code == 422
+
+    db.expire_all()
+    saved = db.query(Category).filter(Category.id == cat_id).first()
+    assert saved.name == "Utilities"
+    assert saved.type == CategoryType.EXPENSE
+
+
+def test_different_users_can_create_same_name_and_type(client_with_db, test_user, test_user2):
+    r1 = client_with_db.post(
+        "/api/categories/",
+        json={"name": "SharedCatName", "type": "EXPENSE"},
+    )
+    assert r1.status_code == 201
+
+    app.dependency_overrides[get_current_user] = lambda: test_user2
+    r2 = client_with_db.post(
+        "/api/categories/",
+        json={"name": "SharedCatName", "type": "EXPENSE"},
+    )
+    app.dependency_overrides[get_current_user] = lambda: test_user
+    assert r2.status_code == 201
+    assert r2.json()["id"] != r1.json()["id"]

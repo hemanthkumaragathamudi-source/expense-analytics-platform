@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/sync/app_data_sync.dart';
 import '../models/transaction.dart';
 import '../models/category.dart';
 import '../models/payment_method.dart';
@@ -10,6 +11,7 @@ class TransactionFormState extends ChangeNotifier {
   final TransactionsRepository _transactionsRepository;
   final CategoriesRepository _categoriesRepository;
   final PaymentMethodsRepository _paymentMethodsRepository;
+  final AppDataSync _sync;
 
   final int userId;
   final Transaction? initialTransaction;
@@ -24,6 +26,8 @@ class TransactionFormState extends ChangeNotifier {
   // Form Fields
   String _transactionType = 'EXPENSE';
   double? _amount;
+  String? _currencyOverride;
+  String _defaultCurrency = 'INR';
   int? _categoryId;
   int? _paymentMethodId;
   DateTime _date = DateTime.now();
@@ -36,9 +40,11 @@ class TransactionFormState extends ChangeNotifier {
     TransactionsRepository? transactionsRepository,
     CategoriesRepository? categoriesRepository,
     PaymentMethodsRepository? paymentMethodsRepository,
+    AppDataSync? dataSync,
   })  : _transactionsRepository = transactionsRepository ?? TransactionsRepository(),
         _categoriesRepository = categoriesRepository ?? CategoriesRepository(),
-        _paymentMethodsRepository = paymentMethodsRepository ?? PaymentMethodsRepository() {
+        _paymentMethodsRepository = paymentMethodsRepository ?? PaymentMethodsRepository(),
+        _sync = dataSync ?? AppDataSync.instance {
 
     if (initialTransaction != null) {
       _transactionType = initialTransaction!.transactionType;
@@ -63,6 +69,7 @@ class TransactionFormState extends ChangeNotifier {
 
   String get transactionType => _transactionType;
   double? get amount => _amount;
+  String get currency => _currencyOverride ?? _defaultCurrency;
   int? get categoryId => _categoryId;
   int? get paymentMethodId => _paymentMethodId;
   DateTime get date => _date;
@@ -109,6 +116,21 @@ class TransactionFormState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setDefaultCurrency(String currencyCode) {
+    final normalized = currencyCode.trim().toUpperCase();
+    if (normalized.isNotEmpty) {
+      _defaultCurrency = normalized;
+    }
+  }
+
+  void setCurrency(String currencyCode) {
+    final normalized = currencyCode.trim().toUpperCase();
+    if (normalized.isNotEmpty && _currencyOverride != normalized) {
+      _currencyOverride = normalized;
+      notifyListeners();
+    }
+  }
+
   void setCategoryId(int? id) {
     _categoryId = id;
     notifyListeners();
@@ -149,36 +171,73 @@ class TransactionFormState extends ChangeNotifier {
 
     try {
       if (initialTransaction == null) {
-        await _transactionsRepository.createTransaction(
-          userId: userId,
-          date: _date,
-          categoryId: _categoryId!,
-          amount: _amount!,
-          transactionType: _transactionType,
-          description: _description.isEmpty ? null : _description,
-          paymentMethodId: _paymentMethodId,
-          notes: _notes.isEmpty ? null : _notes,
-        );
+        if (_currencyOverride != null) {
+          await _transactionsRepository.createTransactionWithCurrency(
+            userId: userId,
+            date: _date,
+            categoryId: _categoryId!,
+            amount: _amount!,
+            currency: _currencyOverride!,
+            transactionType: _transactionType,
+            description: _description.isEmpty ? null : _description,
+            paymentMethodId: _paymentMethodId,
+            notes: _notes.isEmpty ? null : _notes,
+          );
+        } else {
+          await _transactionsRepository.createTransaction(
+            userId: userId,
+            date: _date,
+            categoryId: _categoryId!,
+            amount: _amount!,
+            transactionType: _transactionType,
+            description: _description.isEmpty ? null : _description,
+            paymentMethodId: _paymentMethodId,
+            notes: _notes.isEmpty ? null : _notes,
+          );
+        }
       } else {
-        await _transactionsRepository.updateTransaction(
-          initialTransaction!.id,
-          date: _date,
-          categoryId: _categoryId!,
-          amount: _amount!,
-          transactionType: _transactionType,
-          description: _description.isEmpty ? null : _description,
-          paymentMethodId: _paymentMethodId,
-          notes: _notes.isEmpty ? null : _notes,
-        );
+        if (_currencyOverride != null) {
+          await _transactionsRepository.updateTransactionWithCurrency(
+            initialTransaction!.id,
+            date: _date,
+            categoryId: _categoryId!,
+            amount: _amount!,
+            currency: _currencyOverride!,
+            transactionType: _transactionType,
+            description: _description.isEmpty ? null : _description,
+            paymentMethodId: _paymentMethodId,
+            notes: _notes.isEmpty ? null : _notes,
+          );
+        } else {
+          await _transactionsRepository.updateTransaction(
+            initialTransaction!.id,
+            date: _date,
+            categoryId: _categoryId!,
+            amount: _amount!,
+            transactionType: _transactionType,
+            description: _description.isEmpty ? null : _description,
+            paymentMethodId: _paymentMethodId,
+            notes: _notes.isEmpty ? null : _notes,
+          );
+        }
       }
+      _sync.notifyTransactionsChanged();
       _isSaving = false;
       notifyListeners();
       return true;
     } catch (e) {
-      _error = e.toString();
+      _error = _formatError(e);
       _isSaving = false;
       notifyListeners();
       return false;
     }
+  }
+
+  String _formatError(Object error) {
+    final text = error.toString().trim();
+    if (text.startsWith('Exception: ')) {
+      return text.substring('Exception: '.length);
+    }
+    return text.isEmpty ? 'Failed to save transaction.' : text;
   }
 }

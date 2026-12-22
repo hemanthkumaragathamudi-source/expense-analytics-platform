@@ -1,20 +1,25 @@
-import 'dart:convert';
 import '../../../core/api/api_client.dart';
+import '../../categories/repositories/categories_repository.dart' as categories_feature;
 import '../models/category.dart';
 
 class CategoriesRepository {
-  final ApiClient _apiClient;
+  final categories_feature.CategoriesRepository _sharedRepository;
 
-  CategoriesRepository({ApiClient? apiClient}) : _apiClient = apiClient ?? ApiClient();
+  CategoriesRepository({ApiClient? apiClient})
+      : _sharedRepository = categories_feature.CategoriesRepository(apiClient: apiClient);
 
   Future<List<Category>> getCategories() async {
-    final response = await _apiClient.get('/api/categories/');
-
-    if (response.statusCode == 200) {
-      final List<dynamic> jsonList = jsonDecode(response.body);
-      return jsonList.map((json) => Category.fromJson(json)).toList();
-    } else {
-      throw Exception('Failed to load categories: ${response.statusCode}');
-    }
+    final sharedCategories = await _sharedRepository.getCategories();
+    return sharedCategories
+        .map(
+          (c) => Category(
+            id: c.id,
+            name: c.name,
+            type: c.type,
+            userId: c.userId,
+            createdAt: c.createdAt,
+          ),
+        )
+        .toList();
   }
 }

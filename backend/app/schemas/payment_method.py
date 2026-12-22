@@ -12,6 +12,7 @@ class PaymentMethodUpdate(BaseModel):
 
 class PaymentMethodResponse(PaymentMethodBase):
     id: int
+    user_id: Optional[int] = None
 
     class Config:
         from_attributes = True

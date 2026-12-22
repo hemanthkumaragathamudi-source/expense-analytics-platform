@@ -1,1 +1,1 @@
-from .models import User, Category, PaymentMethod, Transaction, Budget, CategoryType, TransactionType
+from .models import User, Category, PaymentMethod, Transaction, Budget, ExchangeRate, CategoryType, TransactionType

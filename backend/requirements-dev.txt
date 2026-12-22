@@ -1,0 +1,6 @@
+-r requirements.txt
+
+# Test coverage, workflow YAML validation, and vulnerability auditing
+pip-audit==2.10.1
+pytest-cov==7.1.0
+pyyaml==6.0.4

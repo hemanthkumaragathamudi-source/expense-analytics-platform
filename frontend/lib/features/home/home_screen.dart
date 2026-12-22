@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/widgets/missing_rate_banner.dart';
 import 'home_state.dart';
 import 'widgets/financial_summary_card.dart';
 import 'widgets/spending_chart.dart';
@@ -11,8 +13,9 @@ import '../auth/auth_state.dart';
 
 class HomeScreen extends StatefulWidget {
   final AuthState? authState;
+  final HomeState? homeState;
 
-  const HomeScreen({super.key, this.authState});
+  const HomeScreen({super.key, this.authState, this.homeState});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -24,13 +27,15 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _homeState = HomeState();
+    _homeState = widget.homeState ?? HomeState();
     _homeState.loadDashboard();
   }
 
   @override
   void dispose() {
-    _homeState.dispose();
+    if (widget.homeState == null) {
+      _homeState.dispose();
+    }
     super.dispose();
   }
 
@@ -39,8 +44,6 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dashboard'),
-        elevation: 0,
-        backgroundColor: Colors.transparent,
       ),
       body: ListenableBuilder(
         listenable: _homeState,
@@ -72,15 +75,31 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         )
                       else if (_homeState.dashboardData != null) ...[
+                        if (_homeState.dashboardData!.hasMissingRates) ...[
+                          MissingRateBanner(
+                            dashboard: _homeState.dashboardData!,
+                            onManageRates: () => context.push('/profile/exchange-rates'),
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                        ],
                         if (_homeState.dashboardData!.insight.type != 'none') ...[
                           InsightCard(insight: _homeState.dashboardData!.insight),
                           const SizedBox(height: AppSpacing.lg),
                         ],
-                        FinancialSummaryCard(summary: _homeState.dashboardData!.summary),
+                        FinancialSummaryCard(
+                          summary: _homeState.dashboardData!.summary,
+                          currency: _homeState.dashboardData!.reportingCurrency,
+                        ),
                         const SizedBox(height: AppSpacing.lg),
-                        SpendingChart(spending: _homeState.dashboardData!.spendingByCategory),
+                        SpendingChart(
+                          spending: _homeState.dashboardData!.spendingByCategory,
+                          currency: _homeState.dashboardData!.reportingCurrency,
+                        ),
                         const SizedBox(height: AppSpacing.lg),
-                        BudgetStatusCard(budget: _homeState.dashboardData!.budget),
+                        BudgetStatusCard(
+                          budget: _homeState.dashboardData!.budget,
+                          currency: _homeState.dashboardData!.reportingCurrency,
+                        ),
                         const SizedBox(height: AppSpacing.lg),
                         RecentTransactionsList(transactions: _homeState.dashboardData!.recentTransactions),
                         const SizedBox(height: AppSpacing.xxl), // padding at the bottom
@@ -97,12 +116,25 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildHeader(BuildContext context) {
-    final username = widget.authState?.user?.username;
-    final displayName = (username != null && username.isNotEmpty) ? username : 'there';
+    final authState = widget.authState;
+    if (authState == null) {
+      return Text(
+        'Hello, there',
+        style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
+      );
+    }
 
-    return Text(
-      'Hello, $displayName',
-      style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
+    return ListenableBuilder(
+      listenable: authState,
+      builder: (context, _) {
+        final username = authState.user?.username;
+        final displayName = (username != null && username.isNotEmpty) ? username : 'there';
+
+        return Text(
+          'Hello, $displayName',
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
+        );
+      },
     );
   }
 

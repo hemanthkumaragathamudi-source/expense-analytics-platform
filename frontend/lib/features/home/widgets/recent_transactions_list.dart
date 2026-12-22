@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/app_currency.dart';
 import '../models/dashboard.dart';
 
 class RecentTransactionsList extends StatelessWidget {
@@ -34,7 +37,14 @@ class RecentTransactionsList extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Recent Transactions', style: Theme.of(context).textTheme.titleMedium),
+                Expanded(
+                  child: Text(
+                    'Recent Transactions',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
                 TextButton(
                   onPressed: () => context.go('/transactions'),
                   child: const Text('View all'),
@@ -50,9 +60,9 @@ class RecentTransactionsList extends StatelessWidget {
   }
 
   Widget _buildTransactionRow(DashboardRecentTransaction tx, BuildContext context) {
+    final theme = Theme.of(context);
     final isIncome = tx.transactionType.toUpperCase() == 'INCOME';
-    final amountColor = isIncome ? Colors.green.shade700 : null;
-    final sign = isIncome ? '+' : '-';
+    final amountColor = isIncome ? AppColors.income(context) : null;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8.0),
@@ -60,10 +70,11 @@ class RecentTransactionsList extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           CircleAvatar(
-            backgroundColor: Colors.grey.shade200,
+            backgroundColor: theme.colorScheme.primaryContainer,
+            foregroundColor: theme.colorScheme.onPrimaryContainer,
             child: Icon(
               isIncome ? Icons.arrow_downward : Icons.arrow_upward,
-              color: Colors.grey.shade700,
+              color: theme.colorScheme.onPrimaryContainer,
               size: 16,
             ),
           ),
@@ -93,13 +104,31 @@ class RecentTransactionsList extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                '$sign\$${tx.amount.toStringAsFixed(2)}',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontFamily: 'IBM Plex Mono',
+                AppCurrency.formatSigned(
+                  tx.amount,
+                  isIncome: isIncome,
+                  currency: tx.currency,
+                ),
+                style: AppTypography.monoStyle(
+                  theme.textTheme.bodyMedium,
                   fontWeight: FontWeight.bold,
                   color: amountColor,
                 ),
               ),
+              if (tx.conversionMissing)
+                Text(
+                  'Rate missing',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
+                )
+              else if (tx.convertedAmount != null && tx.currency != tx.reportingCurrency)
+                Text(
+                  '≈ ${AppCurrency.format(tx.convertedAmount!, currency: tx.reportingCurrency)}',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
               Text(
                 DateFormat('MMM d, y').format(tx.date),
                 style: Theme.of(context).textTheme.bodySmall,

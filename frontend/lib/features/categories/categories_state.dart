@@ -1,17 +1,22 @@
 import 'package:flutter/foundation.dart' hide Category;
+import '../../core/sync/app_data_sync.dart';
 import 'models/category.dart';
 import 'repositories/categories_repository.dart';
 
 class CategoriesState extends ChangeNotifier {
   final CategoriesRepository _repository;
+  final AppDataSync _sync;
 
   List<Category> _categories = [];
   bool _isLoading = false;
   String? _error;
   bool _isDisposed = false;
 
-  CategoriesState({CategoriesRepository? repository})
-      : _repository = repository ?? CategoriesRepository() {
+  CategoriesState({
+    CategoriesRepository? repository,
+    AppDataSync? dataSync,
+  })  : _repository = repository ?? CategoriesRepository(),
+        _sync = dataSync ?? AppDataSync.instance {
     loadCategories();
   }
 
@@ -61,6 +66,7 @@ class CategoriesState extends ChangeNotifier {
       _categories.add(newCategory);
       // Sort alphabetically by name
       _categories.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      _sync.notifyCategoriesChanged();
     } catch (e) {
       _error = e.toString();
       rethrow;
@@ -82,6 +88,7 @@ class CategoriesState extends ChangeNotifier {
         _categories[index] = updatedCategory;
         _categories.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       }
+      _sync.notifyCategoriesChanged();
     } catch (e) {
       _error = e.toString();
       rethrow;
@@ -99,6 +106,7 @@ class CategoriesState extends ChangeNotifier {
     try {
       await _repository.deleteCategory(id);
       _categories.removeWhere((c) => c.id == id);
+      _sync.notifyCategoriesChanged();
     } catch (e) {
       _error = e.toString();
       rethrow;

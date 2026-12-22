@@ -1,16 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/app_currency.dart';
 import '../../home/models/dashboard.dart';
-import 'package:intl/intl.dart';
 
 class AnalyticsSpendingBreakdown extends StatelessWidget {
   final List<CategorySpending> spending;
+  final String currency;
 
-  const AnalyticsSpendingBreakdown({super.key, required this.spending});
+  const AnalyticsSpendingBreakdown({
+    super.key,
+    required this.spending,
+    this.currency = AppCurrency.defaultCode,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     if (spending.isEmpty) {
       return Card(
         child: Padding(
@@ -18,26 +26,19 @@ class AnalyticsSpendingBreakdown extends StatelessWidget {
           child: Center(
             child: Text(
               'No spending data for this month.',
-              style: Theme.of(context).textTheme.bodyMedium,
+              style: theme.textTheme.bodyMedium,
             ),
           ),
         ),
       );
     }
 
-    final colors = [
-      Colors.grey.shade900,
-      Colors.grey.shade800,
-      Colors.grey.shade700,
-      Colors.grey.shade600,
-      Colors.grey.shade500,
-      Colors.grey.shade400,
-    ];
+    final colors = AppColors.chartPalette(theme.brightness);
 
     final sortedSpending = List<CategorySpending>.from(spending)
       ..sort((a, b) => b.amount.compareTo(a.amount));
-
-    final currencyFormatter = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
+    final totalSpending = sortedSpending.fold<double>(0.0, (sum, item) => sum + item.amount);
+    final maxCategoryAmount = sortedSpending.first.amount;
 
     return Card(
       child: Padding(
@@ -45,7 +46,7 @@ class AnalyticsSpendingBreakdown extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Spending Breakdown', style: Theme.of(context).textTheme.titleMedium),
+            Text('Spending Breakdown', style: theme.textTheme.titleMedium),
             const SizedBox(height: AppSpacing.md),
             SizedBox(
               height: 250,
@@ -54,7 +55,7 @@ class AnalyticsSpendingBreakdown extends StatelessWidget {
                   PieChart(
                     PieChartData(
                       sectionsSpace: 2,
-                      centerSpaceRadius: 60,
+                      centerSpaceRadius: 64,
                       sections: sortedSpending.asMap().entries.map((entry) {
                         final index = entry.key;
                         final data = entry.value;
@@ -68,10 +69,29 @@ class AnalyticsSpendingBreakdown extends StatelessWidget {
                     ),
                   ),
                   Center(
-                    child: Text(
-                      'Expenses',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Colors.grey.shade600,
+                    child: SizedBox(
+                      width: 112,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Total Spent',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              AppCurrency.format(totalSpending, currency: currency),
+                              style: AppTypography.monoStyle(
+                                theme.textTheme.titleSmall,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -81,7 +101,7 @@ class AnalyticsSpendingBreakdown extends StatelessWidget {
             const SizedBox(height: AppSpacing.lg),
             const Divider(),
             const SizedBox(height: AppSpacing.sm),
-            Text('Category Details', style: Theme.of(context).textTheme.titleSmall),
+            Text('Category Details', style: theme.textTheme.titleSmall),
             const SizedBox(height: AppSpacing.md),
             ListView.builder(
               shrinkWrap: true,
@@ -89,41 +109,62 @@ class AnalyticsSpendingBreakdown extends StatelessWidget {
               itemCount: sortedSpending.length,
               itemBuilder: (context, index) {
                 final data = sortedSpending[index];
+                final segmentColor = colors[index % colors.length];
+                final relativeRatio = maxCategoryAmount > 0
+                    ? (data.amount / maxCategoryAmount).clamp(0.0, 1.0)
+                    : 0.0;
+
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        width: 16,
-                        height: 16,
-                        decoration: BoxDecoration(
-                          color: colors[index % colors.length],
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Text(
-                          data.categoryName,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
+                      Row(
                         children: [
-                          Text(
-                            currencyFormatter.format(data.amount),
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              fontFamily: 'IBM Plex Mono',
+                          Container(
+                            width: 14,
+                            height: 14,
+                            decoration: BoxDecoration(
+                              color: segmentColor,
+                              shape: BoxShape.circle,
                             ),
                           ),
-                          Text(
-                            '${data.percentage.toStringAsFixed(1)}%',
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Colors.grey.shade600,
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Text(
+                              data.categoryName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium,
                             ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                AppCurrency.format(data.amount, currency: currency),
+                                style: AppTypography.monoStyle(theme.textTheme.bodyMedium),
+                              ),
+                              Text(
+                                '${data.percentage.toStringAsFixed(1)}%',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          minHeight: 5,
+                          value: relativeRatio,
+                          backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                          color: segmentColor,
+                        ),
                       ),
                     ],
                   ),

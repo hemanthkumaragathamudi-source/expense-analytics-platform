@@ -42,6 +42,7 @@ void main() {
     expect(find.text('Theme'), findsOneWidget);
     expect(find.text('Payment Methods'), findsOneWidget);
     expect(find.text('Categories'), findsOneWidget);
+    expect(find.text('Import Historical Data'), findsOneWidget);
 
     // Check About section
     expect(find.text('E TRACKER'), findsOneWidget);

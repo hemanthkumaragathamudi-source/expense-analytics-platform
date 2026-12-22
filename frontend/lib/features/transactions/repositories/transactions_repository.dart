@@ -8,6 +8,26 @@ class TransactionsRepository {
 
   TransactionsRepository({ApiClient? apiClient}) : _apiClient = apiClient ?? ApiClient();
 
+  String _parseError(String body, String fallback) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic> && decoded['detail'] != null) {
+        final detail = decoded['detail'];
+        if (detail is String && detail.isNotEmpty) {
+          return detail;
+        }
+        if (detail is List && detail.isNotEmpty) {
+          final first = detail.first;
+          if (first is Map && first['msg'] != null) {
+            return first['msg'].toString();
+          }
+          return first.toString();
+        }
+      }
+    } catch (_) {}
+    return fallback;
+  }
+
   Future<List<Transaction>> getTransactions({
     int? categoryId,
     String? transactionType,
@@ -27,7 +47,7 @@ class TransactionsRepository {
       final List<dynamic> jsonList = jsonDecode(response.body);
       return jsonList.map((json) => Transaction.fromJson(json)).toList();
     } else {
-      throw Exception('Failed to load transactions: ${response.statusCode}');
+      throw Exception(_parseError(response.body, 'Failed to load transactions (${response.statusCode})'));
     }
   }
 
@@ -38,7 +58,7 @@ class TransactionsRepository {
       final json = jsonDecode(response.body);
       return Transaction.fromJson(json);
     } else {
-      throw Exception('Failed to load transaction: ${response.statusCode}');
+      throw Exception(_parseError(response.body, 'Failed to load transaction (${response.statusCode})'));
     }
   }
 
@@ -51,6 +71,53 @@ class TransactionsRepository {
     required String transactionType,
     int? paymentMethodId,
     String? notes,
+  }) {
+    return _postCreateTransaction(
+      userId: userId,
+      date: date,
+      categoryId: categoryId,
+      description: description,
+      amount: amount,
+      transactionType: transactionType,
+      paymentMethodId: paymentMethodId,
+      notes: notes,
+    );
+  }
+
+  Future<Transaction> createTransactionWithCurrency({
+    required int userId,
+    required DateTime date,
+    required int categoryId,
+    String? description,
+    required double amount,
+    required String currency,
+    required String transactionType,
+    int? paymentMethodId,
+    String? notes,
+  }) {
+    return _postCreateTransaction(
+      userId: userId,
+      date: date,
+      categoryId: categoryId,
+      description: description,
+      amount: amount,
+      currency: currency,
+      transactionType: transactionType,
+      paymentMethodId: paymentMethodId,
+      notes: notes,
+    );
+  }
+
+  Future<Transaction> _postCreateTransaction({
+    required int userId,
+    required DateTime date,
+    required int categoryId,
+    String? description,
+    required double amount,
+    String? currency,
+    required String transactionType,
+    int? paymentMethodId,
+    String? notes,
   }) async {
     final body = {
       'user_id': userId,
@@ -59,6 +126,8 @@ class TransactionsRepository {
       'amount': amount,
       'transaction_type': transactionType,
     };
+
+    if (currency != null) body['currency'] = currency;
 
     if (description != null && description.isNotEmpty) body['description'] = description;
     if (paymentMethodId != null) body['payment_method_id'] = paymentMethodId;
@@ -70,7 +139,7 @@ class TransactionsRepository {
       final json = jsonDecode(response.body);
       return Transaction.fromJson(json);
     } else {
-      throw Exception('Failed to create transaction: ${response.body}');
+      throw Exception(_parseError(response.body, 'Failed to create transaction (${response.statusCode})'));
     }
   }
 
@@ -82,12 +151,58 @@ class TransactionsRepository {
     String? transactionType,
     int? paymentMethodId,
     String? notes,
+  }) {
+    return _putUpdateTransaction(
+      id,
+      date: date,
+      categoryId: categoryId,
+      description: description,
+      amount: amount,
+      transactionType: transactionType,
+      paymentMethodId: paymentMethodId,
+      notes: notes,
+    );
+  }
+
+  Future<Transaction> updateTransactionWithCurrency(int id, {
+    DateTime? date,
+    int? categoryId,
+    String? description,
+    double? amount,
+    String? currency,
+    String? transactionType,
+    int? paymentMethodId,
+    String? notes,
+  }) {
+    return _putUpdateTransaction(
+      id,
+      date: date,
+      categoryId: categoryId,
+      description: description,
+      amount: amount,
+      currency: currency,
+      transactionType: transactionType,
+      paymentMethodId: paymentMethodId,
+      notes: notes,
+    );
+  }
+
+  Future<Transaction> _putUpdateTransaction(int id, {
+    DateTime? date,
+    int? categoryId,
+    String? description,
+    double? amount,
+    String? currency,
+    String? transactionType,
+    int? paymentMethodId,
+    String? notes,
   }) async {
     final body = <String, dynamic>{};
     if (date != null) body['date'] = DateFormat('yyyy-MM-dd').format(date);
     if (categoryId != null) body['category_id'] = categoryId;
     if (description != null) body['description'] = description;
     if (amount != null) body['amount'] = amount;
+    if (currency != null) body['currency'] = currency;
     if (transactionType != null) body['transaction_type'] = transactionType;
     if (paymentMethodId != null) body['payment_method_id'] = paymentMethodId;
     if (notes != null) body['notes'] = notes;
@@ -98,7 +213,7 @@ class TransactionsRepository {
       final json = jsonDecode(response.body);
       return Transaction.fromJson(json);
     } else {
-      throw Exception('Failed to update transaction: ${response.body}');
+      throw Exception(_parseError(response.body, 'Failed to update transaction (${response.statusCode})'));
     }
   }
 
@@ -106,7 +221,7 @@ class TransactionsRepository {
     final response = await _apiClient.delete('/api/transactions/$id');
 
     if (response.statusCode != 204) {
-      throw Exception('Failed to delete transaction: ${response.body}');
+      throw Exception(_parseError(response.body, 'Failed to delete transaction (${response.statusCode})'));
     }
   }
 }

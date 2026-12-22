@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class AppTypography {
+  static const String sansFontFamily = 'IBMPlexSans';
+  static const String monoFontFamily = 'IBMPlexMono';
+
   static TextTheme getLightTextTheme() {
     return _buildTextTheme(ThemeData.light().textTheme);
   }
@@ -10,73 +12,103 @@ class AppTypography {
     return _buildTextTheme(ThemeData.dark().textTheme);
   }
 
+  static TextStyle _sansStyle(
+    TextStyle? base, {
+    required FontWeight fontWeight,
+    double? letterSpacing,
+  }) {
+    return (base ?? const TextStyle()).copyWith(
+      fontFamily: sansFontFamily,
+      fontFamilyFallback: const ['sans-serif'],
+      fontWeight: fontWeight,
+      letterSpacing: letterSpacing,
+    );
+  }
+
   static TextTheme _buildTextTheme(TextTheme base) {
-    return GoogleFonts.ibmPlexSansTextTheme(base).copyWith(
-      displayLarge: GoogleFonts.ibmPlexSans(
-        textStyle: base.displayLarge,
+    final themedBase = base.apply(fontFamily: sansFontFamily);
+    return themedBase.copyWith(
+      displayLarge: _sansStyle(
+        themedBase.displayLarge,
         fontWeight: FontWeight.w700,
         letterSpacing: -1.0,
       ),
-      displayMedium: GoogleFonts.ibmPlexSans(
-        textStyle: base.displayMedium,
+      displayMedium: _sansStyle(
+        themedBase.displayMedium,
         fontWeight: FontWeight.w700,
         letterSpacing: -0.5,
       ),
-      displaySmall: GoogleFonts.ibmPlexSans(
-        textStyle: base.displaySmall,
+      displaySmall: _sansStyle(
+        themedBase.displaySmall,
         fontWeight: FontWeight.w600,
       ),
-      headlineLarge: GoogleFonts.ibmPlexSans(
-        textStyle: base.headlineLarge,
+      headlineLarge: _sansStyle(
+        themedBase.headlineLarge,
         fontWeight: FontWeight.w600,
       ),
-      headlineMedium: GoogleFonts.ibmPlexSans(
-        textStyle: base.headlineMedium,
+      headlineMedium: _sansStyle(
+        themedBase.headlineMedium,
         fontWeight: FontWeight.w600,
       ),
-      headlineSmall: GoogleFonts.ibmPlexSans(
-        textStyle: base.headlineSmall,
+      headlineSmall: _sansStyle(
+        themedBase.headlineSmall,
         fontWeight: FontWeight.w500,
       ),
-      titleLarge: GoogleFonts.ibmPlexSans(
-        textStyle: base.titleLarge,
+      titleLarge: _sansStyle(
+        themedBase.titleLarge,
         fontWeight: FontWeight.w600,
       ),
-      titleMedium: GoogleFonts.ibmPlexSans(
-        textStyle: base.titleMedium,
+      titleMedium: _sansStyle(
+        themedBase.titleMedium,
         fontWeight: FontWeight.w500,
       ),
-      titleSmall: GoogleFonts.ibmPlexSans(
-        textStyle: base.titleSmall,
+      titleSmall: _sansStyle(
+        themedBase.titleSmall,
         fontWeight: FontWeight.w500,
       ),
-      bodyLarge: GoogleFonts.ibmPlexSans(
-        textStyle: base.bodyLarge,
+      bodyLarge: _sansStyle(
+        themedBase.bodyLarge,
         fontWeight: FontWeight.w400,
       ),
-      bodyMedium: GoogleFonts.ibmPlexSans(
-        textStyle: base.bodyMedium,
+      bodyMedium: _sansStyle(
+        themedBase.bodyMedium,
         fontWeight: FontWeight.w400,
       ),
-      bodySmall: GoogleFonts.ibmPlexSans(
-        textStyle: base.bodySmall,
+      bodySmall: _sansStyle(
+        themedBase.bodySmall,
         fontWeight: FontWeight.w400,
       ),
-      labelLarge: GoogleFonts.ibmPlexSans(
-        textStyle: base.labelLarge,
+      labelLarge: _sansStyle(
+        themedBase.labelLarge,
         fontWeight: FontWeight.w500,
       ),
-      labelMedium: GoogleFonts.ibmPlexSans(
-        textStyle: base.labelMedium,
+      labelMedium: _sansStyle(
+        themedBase.labelMedium,
         fontWeight: FontWeight.w500,
       ),
-      labelSmall: GoogleFonts.ibmPlexSans(
-        textStyle: base.labelSmall,
+      labelSmall: _sansStyle(
+        themedBase.labelSmall,
         fontWeight: FontWeight.w500,
       ),
     );
   }
 
   /// Use this for financial data, numbers, or code blocks.
-  static TextStyle get monoTextStyle => GoogleFonts.ibmPlexMono();
+  static TextStyle get monoTextStyle => const TextStyle(
+        fontFamily: monoFontFamily,
+        fontFamilyFallback: ['monospace'],
+      );
+
+  /// Merges IBM Plex Mono typography onto a base theme [TextStyle] while preserving theme colors and sizes.
+  static TextStyle monoStyle(
+    TextStyle? base, {
+    FontWeight? fontWeight,
+    Color? color,
+  }) {
+    final merged = (base ?? const TextStyle()).merge(monoTextStyle);
+    return merged.copyWith(
+      fontWeight: fontWeight ?? base?.fontWeight,
+      color: color ?? base?.color,
+    );
+  }
 }

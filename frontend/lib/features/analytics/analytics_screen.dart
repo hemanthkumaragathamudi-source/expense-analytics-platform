@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/widgets/missing_rate_banner.dart';
 import 'states/analytics_state.dart';
 import 'widgets/analytics_spending_breakdown.dart';
-import '../home/widgets/financial_summary_card.dart';
+import 'widgets/cash_flow_analytics_card.dart';
 import '../home/widgets/budget_status_card.dart';
 import '../home/widgets/insight_card.dart';
 
 class AnalyticsScreen extends StatefulWidget {
-  const AnalyticsScreen({super.key});
+  final AnalyticsState? analyticsState;
+
+  const AnalyticsScreen({super.key, this.analyticsState});
 
   @override
   State<AnalyticsScreen> createState() => _AnalyticsScreenState();
@@ -20,13 +24,17 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   @override
   void initState() {
     super.initState();
-    _analyticsState = AnalyticsState();
-    _analyticsState.loadData();
+    _analyticsState = widget.analyticsState ?? AnalyticsState();
+    if (widget.analyticsState == null) {
+      _analyticsState.loadData();
+    }
   }
 
   @override
   void dispose() {
-    _analyticsState.dispose();
+    if (widget.analyticsState == null) {
+      _analyticsState.dispose();
+    }
     super.dispose();
   }
 
@@ -35,8 +43,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Analytics'),
-        elevation: 0,
-        backgroundColor: Colors.transparent,
       ),
       body: ListenableBuilder(
         listenable: _analyticsState,
@@ -44,6 +50,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           return RefreshIndicator(
             onRefresh: _analyticsState.loadData,
             child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverPadding(
                   padding: AppSpacing.paddingLg,
@@ -66,11 +73,27 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                           ),
                         )
                       else if (_analyticsState.analyticsData != null) ...[
-                        FinancialSummaryCard(summary: _analyticsState.analyticsData!.summary),
+                        if (_analyticsState.analyticsData!.hasMissingRates) ...[
+                          MissingRateBanner(
+                            dashboard: _analyticsState.analyticsData!,
+                            onManageRates: () => context.push('/profile/exchange-rates'),
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                        ],
+                        CashFlowAnalyticsCard(
+                          summary: _analyticsState.analyticsData!.summary,
+                          currency: _analyticsState.analyticsData!.reportingCurrency,
+                        ),
                         const SizedBox(height: AppSpacing.lg),
-                        AnalyticsSpendingBreakdown(spending: _analyticsState.analyticsData!.spendingByCategory),
+                        AnalyticsSpendingBreakdown(
+                          spending: _analyticsState.analyticsData!.spendingByCategory,
+                          currency: _analyticsState.analyticsData!.reportingCurrency,
+                        ),
                         const SizedBox(height: AppSpacing.lg),
-                        BudgetStatusCard(budget: _analyticsState.analyticsData!.budget),
+                        BudgetStatusCard(
+                          budget: _analyticsState.analyticsData!.budget,
+                          currency: _analyticsState.analyticsData!.reportingCurrency,
+                        ),
                         const SizedBox(height: AppSpacing.lg),
                         if (_analyticsState.analyticsData!.insight.type != 'none') ...[
                           InsightCard(insight: _analyticsState.analyticsData!.insight),

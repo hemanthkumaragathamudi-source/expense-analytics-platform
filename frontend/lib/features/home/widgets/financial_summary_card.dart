@@ -1,14 +1,22 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/app_currency.dart';
 import '../models/dashboard.dart';
 
 class FinancialSummaryCard extends StatelessWidget {
   final DashboardSummary summary;
+  final String currency;
 
-  const FinancialSummaryCard({super.key, required this.summary});
+  const FinancialSummaryCard({
+    super.key,
+    required this.summary,
+    this.currency = AppCurrency.defaultCode,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Card(
       child: Padding(
         padding: AppSpacing.paddingLg,
@@ -23,12 +31,18 @@ class FinancialSummaryCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Transactions', style: Theme.of(context).textTheme.bodyMedium),
+                Expanded(
+                  child: Text(
+                    'Transactions',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
                 Text(
                   '${summary.transactionCount}',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontFamily: 'IBM Plex Mono',
-                  ),
+                  style: AppTypography.monoStyle(theme.textTheme.bodyMedium),
                 ),
               ],
             ),
@@ -39,20 +53,33 @@ class FinancialSummaryCard extends StatelessWidget {
   }
 
   Widget _buildRow(String label, double amount, BuildContext context, {bool isBold = false}) {
+    final theme = Theme.of(context);
     final textStyle = isBold
-        ? Theme.of(context).textTheme.titleMedium
-        : Theme.of(context).textTheme.bodyMedium;
-    final monoStyle = isBold
-        ? Theme.of(context).textTheme.titleMedium?.copyWith(fontFamily: 'IBM Plex Mono')
-        : Theme.of(context).textTheme.bodyMedium?.copyWith(fontFamily: 'IBM Plex Mono');
+        ? theme.textTheme.titleMedium
+        : theme.textTheme.bodyMedium;
+    final monoStyle = AppTypography.monoStyle(textStyle);
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: textStyle),
-        Text(
-          '\$${amount.toStringAsFixed(2)}',
-          style: monoStyle,
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textStyle,
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Text(
+              AppCurrency.format(amount, currency: currency),
+              style: monoStyle,
+            ),
+          ),
         ),
       ],
     );

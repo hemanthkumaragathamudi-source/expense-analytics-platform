@@ -23,7 +23,7 @@ class AuthRepository {
 
   Future<void> login(String username, String password) async {
     final response = await _apiClient.postForm(
-      '/login',
+      '/api/auth/login',
       body: {
         'username': username,
         'password': password,
@@ -44,14 +44,28 @@ class AuthRepository {
     }
   }
 
-  Future<User> register(String username, String email, String password) async {
+  Future<User> register(String username, String email, String password) {
+    return registerWithCurrency(username, email, password);
+  }
+
+  Future<User> registerWithCurrency(
+    String username,
+    String email,
+    String password, {
+    String? displayCurrency,
+  }) async {
+    final body = <String, dynamic>{
+      'username': username,
+      'email': email,
+      'password': password,
+    };
+    if (displayCurrency != null) {
+      body['display_currency'] = displayCurrency;
+    }
+
     final response = await _apiClient.post(
-      '/register',
-      body: {
-        'username': username,
-        'email': email,
-        'password': password,
-      },
+      '/api/auth/register',
+      body: body,
     );
 
     if (response.statusCode == 201) {
@@ -63,8 +77,37 @@ class AuthRepository {
     }
   }
 
+  Future<User> updateCurrencyPreferences({
+    String? displayCurrency,
+    String? reportingCurrency,
+    bool clearReportingCurrency = false,
+  }) async {
+    final body = <String, dynamic>{};
+    if (displayCurrency != null) {
+      body['display_currency'] = displayCurrency;
+    }
+    if (clearReportingCurrency) {
+      body['reporting_currency'] = null;
+    } else if (reportingCurrency != null) {
+      body['reporting_currency'] = reportingCurrency;
+    }
+
+    final response = await _apiClient.patch(
+      '/api/auth/me/preferences',
+      body: body,
+    );
+
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body);
+      return User.fromJson(data);
+    } else {
+      final errorData = _parseError(response.body);
+      throw AuthException(errorData ?? 'Failed to update currency preferences');
+    }
+  }
+
   Future<User> getCurrentUser() async {
-    final response = await _apiClient.get('/me');
+    final response = await _apiClient.get('/api/auth/me');
 
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body);

@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/app_currency.dart';
 import '../../home/models/dashboard.dart';
 
 class BudgetSummaryCard extends StatelessWidget {
   final DashboardBudget? budgetSummary;
+  final String currency;
 
-  const BudgetSummaryCard({super.key, this.budgetSummary});
+  const BudgetSummaryCard({
+    super.key,
+    this.budgetSummary,
+    this.currency = AppCurrency.defaultCode,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -14,7 +20,6 @@ class BudgetSummaryCard extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final currencyFormat = NumberFormat.currency(symbol: '\$', decimalDigits: 0);
     final theme = Theme.of(context);
     final isOverBudget = budgetSummary!.isOverBudget;
 
@@ -36,23 +41,30 @@ class BudgetSummaryCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                _SummaryItem(
-                  label: 'Total Budget',
-                  amount: currencyFormat.format(budgetSummary!.totalBudget),
-                  color: theme.colorScheme.onSurface,
+                Expanded(
+                  child: _SummaryItem(
+                    label: 'Total Budget',
+                    amount: AppCurrency.format(budgetSummary!.totalBudget, currency: currency),
+                    color: theme.colorScheme.onSurface,
+                  ),
                 ),
-                _SummaryItem(
-                  label: 'Total Spending',
-                  amount: currencyFormat.format(budgetSummary!.totalExpenses),
-                  color: isOverBudget ? theme.colorScheme.error : theme.colorScheme.onSurface,
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: _SummaryItem(
+                    label: 'Total Spending',
+                    amount: AppCurrency.format(budgetSummary!.totalExpenses, currency: currency),
+                    color: isOverBudget ? theme.colorScheme.error : theme.colorScheme.onSurface,
+                  ),
                 ),
-                _SummaryItem(
-                  label: 'Remaining',
-                  amount: currencyFormat.format(budgetSummary!.remaining.abs()),
-                  color: isOverBudget ? theme.colorScheme.error : theme.colorScheme.primary,
-                  subLabel: isOverBudget ? 'Over' : null,
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: _SummaryItem(
+                    label: 'Remaining',
+                    amount: AppCurrency.format(budgetSummary!.remaining.abs(), currency: currency),
+                    color: isOverBudget ? theme.colorScheme.error : theme.colorScheme.primary,
+                    subLabel: isOverBudget ? 'Over' : null,
+                  ),
                 ),
               ],
             ),
@@ -82,31 +94,43 @@ class _SummaryItem extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            label,
+            maxLines: 1,
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
         ),
         const SizedBox(height: AppSpacing.xs),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Text(
-              amount,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: color,
-                fontFamily: 'IBM Plex Mono',
-              ),
-            ),
-            if (subLabel != null) ...[
-              const SizedBox(width: AppSpacing.xs),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            mainAxisSize: MainAxisSize.min,
+            children: [
               Text(
-                subLabel!,
-                style: theme.textTheme.bodySmall?.copyWith(color: color),
+                amount,
+                maxLines: 1,
+                style: AppTypography.monoStyle(
+                  theme.textTheme.titleMedium,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                ),
               ),
+              if (subLabel != null) ...[
+                const SizedBox(width: AppSpacing.xs),
+                Text(
+                  subLabel!,
+                  maxLines: 1,
+                  style: theme.textTheme.bodySmall?.copyWith(color: color),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ],
     );
