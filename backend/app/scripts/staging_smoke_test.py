@@ -6,28 +6,77 @@ transactions, and exchange-rate conversion + missing-rate handling without
 exposing secrets or modifying user data permanently.
 """
 import argparse
-import sys
+import time
+from typing import Callable, Optional
 import uuid
 
 import httpx
 
+TRANSIENT_WAKE_STATUS_CODES = {502, 503, 504}
 
-def run_smoke_tests(base_url: str, timeout: float = 15.0) -> None:
+
+def _wait_for_endpoint_ok(
+    client: httpx.Client,
+    path: str,
+    expected_status_value: str,
+    deadline: float,
+    poll_interval_seconds: float,
+    sleep_fn: Callable[[float], None],
+) -> None:
+    last_error = "no attempts completed"
+    while True:
+        try:
+            resp = client.get(path)
+            if resp.status_code == 200 and resp.json().get("status") == expected_status_value:
+                return
+            last_error = f"HTTP {resp.status_code}: {resp.text}"
+            if resp.status_code not in TRANSIENT_WAKE_STATUS_CODES:
+                raise AssertionError(f"{path} failed: {last_error}")
+        except (httpx.RequestError, ValueError) as exc:
+            last_error = f"{type(exc).__name__}: {exc}"
+
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise AssertionError(
+                f"{path} did not become ready within startup window ({last_error})"
+            )
+        sleep_fn(min(poll_interval_seconds, remaining))
+
+
+def run_smoke_tests(
+    base_url: str,
+    timeout: float = 30.0,
+    startup_wait_seconds: float = 120.0,
+    poll_interval_seconds: float = 5.0,
+    sleep_fn: Callable[[float], None] = time.sleep,
+    client_factory: Optional[Callable[..., httpx.Client]] = None,
+) -> None:
     root = base_url.rstrip("/")
     suffix = uuid.uuid4().hex[:10]
     username = f"smoke_{suffix}"
     email = f"{username}@example.invalid"
     password = f"Smoke!Pass#{suffix}"
 
-    with httpx.Client(base_url=root, timeout=timeout) as client:
-        # 1. Liveness & Readiness
-        health_resp = client.get("/api/health")
-        assert health_resp.status_code == 200, f"/api/health failed: {health_resp.status_code}"
-        assert health_resp.json().get("status") == "ok"
-
-        ready_resp = client.get("/api/ready")
-        assert ready_resp.status_code == 200, f"/api/ready failed: {ready_resp.status_code} {ready_resp.text}"
-        assert ready_resp.json().get("status") == "ready"
+    factory = client_factory or httpx.Client
+    with factory(base_url=root, timeout=timeout) as client:
+        # 1. Liveness & Readiness (retries across Render/Neon cold starts and async deploy hooks)
+        deadline = time.monotonic() + max(0.0, startup_wait_seconds)
+        _wait_for_endpoint_ok(
+            client=client,
+            path="/api/health",
+            expected_status_value="ok",
+            deadline=deadline,
+            poll_interval_seconds=poll_interval_seconds,
+            sleep_fn=sleep_fn,
+        )
+        _wait_for_endpoint_ok(
+            client=client,
+            path="/api/ready",
+            expected_status_value="ready",
+            deadline=deadline,
+            poll_interval_seconds=poll_interval_seconds,
+            sleep_fn=sleep_fn,
+        )
 
         # 2. Register & Login synthetic disposable smoke user
         reg_resp = client.post(
@@ -109,8 +158,31 @@ def run_smoke_tests(base_url: str, timeout: float = 15.0) -> None:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Run E TRACKER API staging smoke tests.")
     parser.add_argument("--base-url", required=True, help="Base URL of target backend API.")
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=30.0,
+        help="Per-request HTTP timeout in seconds (default: 30.0).",
+    )
+    parser.add_argument(
+        "--startup-wait",
+        type=float,
+        default=120.0,
+        help="Max seconds to wait for /api/health and /api/ready during cold start (default: 120.0).",
+    )
+    parser.add_argument(
+        "--poll-interval",
+        type=float,
+        default=5.0,
+        help="Seconds between readiness retries (default: 5.0).",
+    )
     args = parser.parse_args(argv)
-    run_smoke_tests(args.base_url)
+    run_smoke_tests(
+        args.base_url,
+        timeout=args.timeout,
+        startup_wait_seconds=args.startup_wait,
+        poll_interval_seconds=args.poll_interval,
+    )
     print(f"Staging smoke tests passed cleanly against {args.base_url}")
     return 0
 
