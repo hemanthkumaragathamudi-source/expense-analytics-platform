@@ -177,3 +177,81 @@ def test_env_templates_and_docker_compose_valid():
 
     prod_wf = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "production-deploy.yml").read_text(encoding="utf-8"))
     assert prod_wf["jobs"]["android-production-release"]["needs"] == "deploy-production"
+
+
+def test_staging_smoke_test_retries_transient_cold_start_and_succeeds():
+    import httpx
+    from app.scripts.staging_smoke_test import run_smoke_tests
+
+    calls = {"health": 0, "ready": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/api/health":
+            calls["health"] += 1
+            if calls["health"] == 1:
+                raise httpx.ReadTimeout("Waking Render service", request=request)
+            if calls["health"] == 2:
+                return httpx.Response(503, json={"status": "starting"})
+            return httpx.Response(200, json={"status": "ok"})
+        if path == "/api/ready":
+            calls["ready"] += 1
+            if calls["ready"] == 1:
+                return httpx.Response(503, json={"status": "not_ready", "database": "unavailable"})
+            return httpx.Response(200, json={"status": "ready", "database": "connected"})
+        if path == "/api/auth/register":
+            return httpx.Response(201, json={"id": 1})
+        if path == "/api/auth/login":
+            return httpx.Response(200, json={"access_token": "tok"})
+        if path == "/api/exchange-rates/currencies":
+            return httpx.Response(200, json=[{"code": "INR"}, {"code": "USD"}, {"code": "EUR"}])
+        if path == "/api/categories/":
+            return httpx.Response(201, json={"id": 10})
+        if path == "/api/transactions/":
+            return httpx.Response(201, json={"id": 20})
+        if path == "/api/dashboard/":
+            return httpx.Response(
+                200,
+                json={"reporting_currency": "USD", "has_missing_rates": True, "missing_rate_currencies": ["JPY"]},
+            )
+        if path == "/api/exchange-rates/manual":
+            return httpx.Response(201, json={"id": 30})
+        if request.method == "DELETE":
+            return httpx.Response(204)
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(handler)
+    sleep_calls = []
+
+    run_smoke_tests(
+        "https://staging.example.invalid",
+        timeout=5.0,
+        startup_wait_seconds=10.0,
+        poll_interval_seconds=0.5,
+        sleep_fn=sleep_calls.append,
+        client_factory=lambda **kw: httpx.Client(transport=transport, **kw),
+    )
+
+    assert calls["health"] == 3
+    assert calls["ready"] == 2
+    assert len(sleep_calls) == 3
+
+
+def test_staging_smoke_test_fails_when_cold_start_exceeds_window():
+    import httpx
+    from app.scripts.staging_smoke_test import run_smoke_tests
+
+    def always_sleeping(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, json={"status": "starting"})
+
+    transport = httpx.MockTransport(always_sleeping)
+
+    with pytest.raises(AssertionError, match="did not become ready"):
+        run_smoke_tests(
+            "https://staging.example.invalid",
+            timeout=1.0,
+            startup_wait_seconds=0.0,
+            poll_interval_seconds=0.1,
+            sleep_fn=lambda _: None,
+            client_factory=lambda **kw: httpx.Client(transport=transport, **kw),
+        )
