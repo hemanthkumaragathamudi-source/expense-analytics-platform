@@ -54,7 +54,7 @@ def run_smoke_tests(
     root = base_url.rstrip("/")
     suffix = uuid.uuid4().hex[:10]
     username = f"smoke_{suffix}"
-    email = f"{username}@example.invalid"
+    email = f"{username}@example.com"
     password = f"Smoke!Pass#{suffix}"
 
     factory = client_factory or httpx.Client
@@ -89,6 +89,7 @@ def run_smoke_tests(
             },
         )
         assert reg_resp.status_code == 201, f"Register failed: {reg_resp.status_code} {reg_resp.text}"
+        user_id = reg_resp.json()["id"]
 
         login_resp = client.post(
             "/api/auth/login",
@@ -116,8 +117,9 @@ def run_smoke_tests(
         tx_resp = client.post(
             "/api/transactions/",
             json={
+                "user_id": user_id,
                 "category_id": category_id,
-                "amount": 12.50,
+                "amount": 1500,
                 "currency": "JPY",
                 "date": "2026-01-15",
                 "description": "Smoke test expense",

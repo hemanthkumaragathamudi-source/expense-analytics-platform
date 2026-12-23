@@ -200,6 +200,10 @@ def test_staging_smoke_test_retries_transient_cold_start_and_succeeds():
                 return httpx.Response(503, json={"status": "not_ready", "database": "unavailable"})
             return httpx.Response(200, json={"status": "ready", "database": "connected"})
         if path == "/api/auth/register":
+            assert request.content
+            import json as _json
+            body = _json.loads(request.content.decode("utf-8"))
+            assert body["email"].endswith("@example.com")
             return httpx.Response(201, json={"id": 1})
         if path == "/api/auth/login":
             return httpx.Response(200, json={"access_token": "tok"})
@@ -255,3 +259,26 @@ def test_staging_smoke_test_fails_when_cold_start_exceeds_window():
             sleep_fn=lambda _: None,
             client_factory=lambda **kw: httpx.Client(transport=transport, **kw),
         )
+
+
+def test_staging_smoke_test_end_to_end_against_fastapi_app(monkeypatch, db: Session):
+    from app.main import settings as live_settings
+    from app.models.models import Category, Transaction, User
+    from app.scripts.staging_smoke_test import run_smoke_tests
+
+    monkeypatch.setattr(live_settings, "SECRET_KEY", "s" * 36)
+    test_app = create_app()
+    test_app.dependency_overrides[get_db] = lambda: db
+
+    run_smoke_tests(
+        "http://testserver",
+        timeout=5.0,
+        startup_wait_seconds=5.0,
+        poll_interval_seconds=0.1,
+        sleep_fn=lambda _: None,
+        client_factory=lambda base_url, timeout: TestClient(test_app, base_url=base_url),
+    )
+
+    assert db.query(User).count() == 1
+    assert db.query(Category).count() == 0
+    assert db.query(Transaction).count() == 0
