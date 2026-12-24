@@ -1,7 +1,21 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../storage/token_storage.dart';
+
+class ApiTimeoutException extends TimeoutException {
+  static const String defaultMessage =
+      'The server took too long to respond (it may be waking up). Please wait a moment and try again.';
+
+  ApiTimeoutException([
+    String super.message = defaultMessage,
+    super.duration,
+  ]);
+
+  @override
+  String toString() => message ?? defaultMessage;
+}
 
 class ApiClient {
   final http.Client _client;
@@ -17,7 +31,7 @@ class ApiClient {
       'API_BASE_URL',
       defaultValue: 'http://10.0.2.2:8000',
     ),
-    this.timeout = const Duration(seconds: 15),
+    this.timeout = const Duration(seconds: 65),
     bool? enforceHttps,
   })  : _client = client ?? http.Client(),
         _tokenStorage = tokenStorage ?? TokenStorage(),
@@ -61,63 +75,73 @@ class ApiClient {
     return headers;
   }
 
+  Future<http.Response> _sendWithTimeout(
+    Future<http.Response> Function() send,
+  ) async {
+    try {
+      return await send().timeout(timeout);
+    } on TimeoutException {
+      throw ApiTimeoutException(ApiTimeoutException.defaultMessage, timeout);
+    }
+  }
+
   Future<http.Response> get(String endpoint) async {
     final headers = await _getHeaders();
-    return _client
-        .get(Uri.parse('$baseUrl$endpoint'), headers: headers)
-        .timeout(timeout);
+    return _sendWithTimeout(
+      () => _client.get(Uri.parse('$baseUrl$endpoint'), headers: headers),
+    );
   }
 
   Future<http.Response> post(String endpoint, {Map<String, dynamic>? body}) async {
     final headers = await _getHeaders();
-    return _client
-        .post(
-          Uri.parse('$baseUrl$endpoint'),
-          headers: headers,
-          body: body != null ? jsonEncode(body) : null,
-        )
-        .timeout(timeout);
+    return _sendWithTimeout(
+      () => _client.post(
+        Uri.parse('$baseUrl$endpoint'),
+        headers: headers,
+        body: body != null ? jsonEncode(body) : null,
+      ),
+    );
   }
 
   Future<http.Response> postForm(String endpoint, {required Map<String, String> body}) async {
     final headers = await _getHeaders();
     headers['Content-Type'] = 'application/x-www-form-urlencoded';
 
-    return _client
-        .post(
-          Uri.parse('$baseUrl$endpoint'),
-          headers: headers,
-          body: body,
-        )
-        .timeout(timeout);
+    return _sendWithTimeout(
+      () => _client.post(
+        Uri.parse('$baseUrl$endpoint'),
+        headers: headers,
+        body: body,
+      ),
+    );
   }
 
   Future<http.Response> put(String endpoint, {Map<String, dynamic>? body}) async {
     final headers = await _getHeaders();
-    return _client
-        .put(
-          Uri.parse('$baseUrl$endpoint'),
-          headers: headers,
-          body: body != null ? jsonEncode(body) : null,
-        )
-        .timeout(timeout);
+    return _sendWithTimeout(
+      () => _client.put(
+        Uri.parse('$baseUrl$endpoint'),
+        headers: headers,
+        body: body != null ? jsonEncode(body) : null,
+      ),
+    );
   }
 
   Future<http.Response> patch(String endpoint, {Map<String, dynamic>? body}) async {
     final headers = await _getHeaders();
-    return _client
-        .patch(
-          Uri.parse('$baseUrl$endpoint'),
-          headers: headers,
-          body: body != null ? jsonEncode(body) : null,
-        )
-        .timeout(timeout);
+    return _sendWithTimeout(
+      () => _client.patch(
+        Uri.parse('$baseUrl$endpoint'),
+        headers: headers,
+        body: body != null ? jsonEncode(body) : null,
+      ),
+    );
   }
 
   Future<http.Response> delete(String endpoint) async {
     final headers = await _getHeaders();
-    return _client
-        .delete(Uri.parse('$baseUrl$endpoint'), headers: headers)
-        .timeout(timeout);
+    return _sendWithTimeout(
+      () => _client.delete(Uri.parse('$baseUrl$endpoint'), headers: headers),
+    );
   }
 }

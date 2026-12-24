@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:etracker/core/api/api_client.dart';
 import 'package:etracker/features/auth/auth_state.dart';
 import 'package:etracker/features/auth/auth_repository.dart';
 import 'package:etracker/features/auth/models/user.dart';
@@ -7,6 +9,8 @@ class MockAuthRepository extends AuthRepository {
   bool hasTokenVal = false;
   bool shouldThrowOnUser = false;
   bool loginSuccess = true;
+  Object? loginError;
+  Object? registerError;
 
   @override
   Future<bool> hasToken() async => hasTokenVal;
@@ -19,11 +23,13 @@ class MockAuthRepository extends AuthRepository {
 
   @override
   Future<void> login(String username, String password) async {
+    if (loginError != null) throw loginError!;
     if (!loginSuccess) throw AuthException('Invalid login');
   }
 
   @override
   Future<User> register(String username, String email, String password) async {
+    if (registerError != null) throw registerError!;
     return User(id: 1, username: username, email: email);
   }
 
@@ -84,6 +90,28 @@ void main() {
       await authState.logout();
       expect(authState.status, AuthStatus.unauthenticated);
       expect(authState.user, isNull);
+    });
+
+    test('login timeout shows friendly cold-start message without raw text', () async {
+      mockRepository.loginError = ApiTimeoutException();
+      final result = await authState.login('test', 'password');
+      expect(result, isFalse);
+      expect(authState.status, AuthStatus.unauthenticated);
+      expect(authState.errorMessage, ApiTimeoutException.defaultMessage);
+      expect(authState.errorMessage, isNot(contains('Future not completed')));
+      expect(authState.errorMessage, isNot(contains('TimeoutException:')));
+    });
+
+    test('register timeout shows friendly message and login hint even for raw TimeoutException', () async {
+      mockRepository.registerError = TimeoutException('Future not completed');
+      final result = await authState.register('newuser', 'new@example.com', 'password123');
+      expect(result, isFalse);
+      expect(authState.status, AuthStatus.unauthenticated);
+      expect(
+        authState.errorMessage,
+        '${ApiTimeoutException.defaultMessage} If your account was already created, try logging in.',
+      );
+      expect(authState.errorMessage, isNot(contains('Future not completed')));
     });
   });
 }
