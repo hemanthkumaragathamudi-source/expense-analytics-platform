@@ -126,7 +126,7 @@ class SettingsScreen extends StatelessWidget {
                 children: [
                   ListTile(
                     leading: Icon(Icons.info_outline),
-                    title: Text('E TRACKER'),
+                    title: Text('E-TRACK'),
                     subtitle: Text('Version 1.0.0+1'),
                   ),
                 ],
