@@ -46,7 +46,7 @@ class ETrackerApp extends StatelessWidget {
             listenable: themeState,
             builder: (context, _) {
               return MaterialApp.router(
-                title: 'E-Tracker',
+                title: 'E-TRACK',
                 theme: AppTheme.lightTheme,
                 darkTheme: AppTheme.darkTheme,
                 themeMode: themeState.themeMode,

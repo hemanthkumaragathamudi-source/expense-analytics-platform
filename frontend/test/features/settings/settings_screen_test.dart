@@ -45,7 +45,7 @@ void main() {
     expect(find.text('Import Historical Data'), findsOneWidget);
 
     // Check About section
-    expect(find.text('E TRACKER'), findsOneWidget);
+    expect(find.text('E-TRACK'), findsOneWidget);
     expect(find.text('Version 1.0.0+1'), findsOneWidget);
   });
 
