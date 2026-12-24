@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/api/api_client.dart';
 import '../../core/sync/app_data_sync.dart';
 import 'auth_repository.dart';
 import 'models/user.dart';
@@ -74,6 +76,15 @@ class AuthState extends ChangeNotifier {
     if (error is AuthException) {
       return error.message;
     }
+    if (error is TimeoutException) {
+      final msg = error.message?.trim();
+      if (msg != null &&
+          msg.isNotEmpty &&
+          !msg.contains('Future not completed')) {
+        return msg;
+      }
+      return ApiTimeoutException.defaultMessage;
+    }
     final text = error.toString().trim();
     if (text.startsWith('Exception: ')) {
       return text.substring('Exception: '.length);
@@ -120,6 +131,12 @@ class AuthState extends ChangeNotifier {
       _status = AuthStatus.authenticated;
       notifyListeners();
       return true;
+    } on TimeoutException catch (e) {
+      _status = AuthStatus.unauthenticated;
+      _errorMessage =
+          '${_formatError(e)} If your account was already created, try logging in.';
+      notifyListeners();
+      return false;
     } catch (e) {
       _status = AuthStatus.unauthenticated;
       _errorMessage = _formatError(e);
