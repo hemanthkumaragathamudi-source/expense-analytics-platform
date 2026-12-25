@@ -46,7 +46,7 @@ void main() {
 
     // Check About section
     expect(find.text('E-TRACK'), findsOneWidget);
-    expect(find.text('Version 1.0.0+1'), findsOneWidget);
+    expect(find.text('Version 1.0.0+2'), findsOneWidget);
   });
 
   testWidgets('Tapping Theme opens bottom sheet with options', (WidgetTester tester) async {
