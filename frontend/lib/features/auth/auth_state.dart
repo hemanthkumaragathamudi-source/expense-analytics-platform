@@ -18,6 +18,7 @@ class AuthState extends ChangeNotifier {
   AuthStatus _status = AuthStatus.initial;
   User? _user;
   String? _errorMessage;
+  bool _isDeletingAccount = false;
 
   AuthState({AuthRepository? authRepository})
       : _authRepository = authRepository ?? AuthRepository();
@@ -25,6 +26,7 @@ class AuthState extends ChangeNotifier {
   AuthStatus get status => _status;
   User? get user => _user;
   String? get errorMessage => _errorMessage;
+  bool get isDeletingAccount => _isDeletingAccount;
   String get displayCurrency => _user?.displayCurrency ?? 'INR';
   String get effectiveReportingCurrency => _user?.effectiveReportingCurrency ?? displayCurrency;
 
@@ -155,6 +157,29 @@ class AuthState extends ChangeNotifier {
     _errorMessage = null;
     _status = AuthStatus.unauthenticated;
     notifyListeners();
+  }
+
+  Future<String?> deleteAccount(String password) async {
+    if (_isDeletingAccount) return null;
+
+    _isDeletingAccount = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _authRepository.deleteAccount(password);
+      AppDataSync.instance.reset();
+      _user = null;
+      _errorMessage = null;
+      _isDeletingAccount = false;
+      _status = AuthStatus.unauthenticated;
+      notifyListeners();
+      return null;
+    } catch (e) {
+      _isDeletingAccount = false;
+      notifyListeners();
+      return _formatError(e);
+    }
   }
 
   void clearError() {

@@ -153,5 +153,52 @@ void main() {
       verify(() => mockApiClient.get('/api/auth/me')).called(1);
       verify(() => mockTokenStorage.deleteToken()).called(1);
     });
+
+    test('deleteAccount posts untrimmed password and deletes token on 204', () async {
+      when(
+        () => mockApiClient.post(
+          '/api/auth/me/delete',
+          body: {'password': '  MyPass!1  '},
+        ),
+      ).thenAnswer((_) async => http.Response('', 204));
+      when(() => mockTokenStorage.deleteToken()).thenAnswer((_) async {});
+
+      await repository.deleteAccount('  MyPass!1  ');
+
+      verify(
+        () => mockApiClient.post(
+          '/api/auth/me/delete',
+          body: {'password': '  MyPass!1  '},
+        ),
+      ).called(1);
+      verify(() => mockTokenStorage.deleteToken()).called(1);
+    });
+
+    test('deleteAccount throws AuthException and preserves token on 403', () async {
+      when(
+        () => mockApiClient.post(
+          '/api/auth/me/delete',
+          body: {'password': 'wrong'},
+        ),
+      ).thenAnswer(
+        (_) async => http.Response(
+          jsonEncode({'detail': 'Incorrect password'}),
+          403,
+        ),
+      );
+
+      await expectLater(
+        repository.deleteAccount('wrong'),
+        throwsA(
+          isA<AuthException>().having(
+            (e) => e.message,
+            'message',
+            'Incorrect password',
+          ),
+        ),
+      );
+
+      verifyNever(() => mockTokenStorage.deleteToken());
+    });
   });
 }

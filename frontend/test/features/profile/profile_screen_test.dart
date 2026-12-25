@@ -8,6 +8,8 @@ import 'package:etracker/features/auth/models/user.dart';
 class MockAuthRepository extends AuthRepository {
   bool hasTokenVal = true;
   bool logoutCalled = false;
+  String? deletedPassword;
+  Object? deleteError;
   User? mockUser;
 
   @override
@@ -22,6 +24,13 @@ class MockAuthRepository extends AuthRepository {
   @override
   Future<void> logout() async {
     logoutCalled = true;
+    hasTokenVal = false;
+  }
+
+  @override
+  Future<void> deleteAccount(String password) async {
+    deletedPassword = password;
+    if (deleteError != null) throw deleteError!;
     hasTokenVal = false;
   }
 }
@@ -115,5 +124,82 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(mockAuthRepository.logoutCalled, isTrue);
+  });
+
+  group('ProfileScreen Delete Account', () {
+    testWidgets('validates empty password inside dialog without calling repository', (WidgetTester tester) async {
+      mockAuthRepository.mockUser = User(id: 1, username: 'alice', email: 'alice@example.com');
+      final authState = AuthState(authRepository: mockAuthRepository);
+      await authState.checkAuthentication();
+
+      await tester.pumpWidget(createWidgetUnderTest(authState));
+      await tester.pumpAndSettle();
+
+      final deleteBtn = find.widgetWithText(OutlinedButton, 'Delete Account');
+      expect(deleteBtn, findsOneWidget);
+      await tester.ensureVisible(deleteBtn);
+      await tester.pumpAndSettle();
+
+      await tester.tap(deleteBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Delete Account'), findsNWidgets(2));
+      expect(find.textContaining('permanently removes'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete Permanently'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Please enter your password'), findsOneWidget);
+      expect(mockAuthRepository.deletedPassword, isNull);
+    });
+
+    testWidgets('shows inline error and keeps dialog open on wrong password', (WidgetTester tester) async {
+      mockAuthRepository.mockUser = User(id: 1, username: 'alice', email: 'alice@example.com');
+      mockAuthRepository.deleteError = AuthException('Incorrect password');
+      final authState = AuthState(authRepository: mockAuthRepository);
+      await authState.checkAuthentication();
+
+      await tester.pumpWidget(createWidgetUnderTest(authState));
+      await tester.pumpAndSettle();
+
+      final deleteBtn = find.widgetWithText(OutlinedButton, 'Delete Account');
+      await tester.ensureVisible(deleteBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(deleteBtn);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'wrongpass');
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete Permanently'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Incorrect password'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(authState.status, AuthStatus.authenticated);
+      expect(authState.user, isNotNull);
+    });
+
+    testWidgets('submits exact untrimmed password and closes dialog on success', (WidgetTester tester) async {
+      mockAuthRepository.mockUser = User(id: 1, username: 'alice', email: 'alice@example.com');
+      final authState = AuthState(authRepository: mockAuthRepository);
+      await authState.checkAuthentication();
+
+      await tester.pumpWidget(createWidgetUnderTest(authState));
+      await tester.pumpAndSettle();
+
+      final deleteBtn = find.widgetWithText(OutlinedButton, 'Delete Account');
+      await tester.ensureVisible(deleteBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(deleteBtn);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), '  spaced pass  ');
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete Permanently'));
+      await tester.pumpAndSettle();
+
+      expect(mockAuthRepository.deletedPassword, '  spaced pass  ');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(authState.status, AuthStatus.unauthenticated);
+      expect(authState.user, isNull);
+    });
   });
 }
