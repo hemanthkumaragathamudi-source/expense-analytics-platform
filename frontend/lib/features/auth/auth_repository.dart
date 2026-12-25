@@ -124,6 +124,23 @@ class AuthRepository {
     await _tokenStorage.deleteToken();
   }
 
+  Future<void> deleteAccount(String password) async {
+    final response = await _apiClient.post(
+      '/api/auth/me/delete',
+      body: {'password': password},
+    );
+
+    if (response.statusCode == 204) {
+      await _tokenStorage.deleteToken();
+    } else {
+      final errorData = _parseError(response.body);
+      if (response.statusCode == 401) {
+        throw AuthException(errorData ?? 'Session expired. Please log in again.');
+      }
+      throw AuthException(errorData ?? 'Failed to delete account');
+    }
+  }
+
   Future<bool> hasToken() async {
     final token = await _tokenStorage.getToken();
     return token != null && token.isNotEmpty;

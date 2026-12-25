@@ -11,6 +11,10 @@ class MockAuthRepository extends AuthRepository {
   bool loginSuccess = true;
   Object? loginError;
   Object? registerError;
+  Object? deleteError;
+  String? deletedPassword;
+  List<AuthStatus> observedStatusesDuringDelete = [];
+  AuthState? authStateRef;
 
   @override
   Future<bool> hasToken() async => hasTokenVal;
@@ -35,6 +39,16 @@ class MockAuthRepository extends AuthRepository {
 
   @override
   Future<void> logout() async {
+    hasTokenVal = false;
+  }
+
+  @override
+  Future<void> deleteAccount(String password) async {
+    if (authStateRef != null) {
+      observedStatusesDuringDelete.add(authStateRef!.status);
+    }
+    if (deleteError != null) throw deleteError!;
+    deletedPassword = password;
     hasTokenVal = false;
   }
 }
@@ -112,6 +126,33 @@ void main() {
         '${ApiTimeoutException.defaultMessage} If your account was already created, try logging in.',
       );
       expect(authState.errorMessage, isNot(contains('Future not completed')));
+    });
+
+    test('deleteAccount success transitions authenticated -> unauthenticated without loading flicker', () async {
+      mockRepository.hasTokenVal = true;
+      mockRepository.authStateRef = authState;
+      await authState.checkAuthentication();
+      expect(authState.status, AuthStatus.authenticated);
+
+      final error = await authState.deleteAccount('  exact-pass  ');
+      expect(error, isNull);
+      expect(mockRepository.deletedPassword, '  exact-pass  ');
+      expect(mockRepository.observedStatusesDuringDelete, [AuthStatus.authenticated]);
+      expect(authState.isDeletingAccount, isFalse);
+      expect(authState.status, AuthStatus.unauthenticated);
+      expect(authState.user, isNull);
+    });
+
+    test('deleteAccount failure keeps user authenticated and returns error string', () async {
+      mockRepository.hasTokenVal = true;
+      await authState.checkAuthentication();
+      mockRepository.deleteError = AuthException('Incorrect password');
+
+      final error = await authState.deleteAccount('wrong');
+      expect(error, 'Incorrect password');
+      expect(authState.isDeletingAccount, isFalse);
+      expect(authState.status, AuthStatus.authenticated);
+      expect(authState.user, isNotNull);
     });
   });
 }

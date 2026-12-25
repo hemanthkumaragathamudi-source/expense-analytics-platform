@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Any, Optional
-from pydantic import BaseModel, ConfigDict, EmailStr, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator
 
 from app.core.currency import DEFAULT_CURRENCY, validate_currency_code
 
@@ -59,6 +59,10 @@ class UserResponse(UserBase):
 class Token(BaseModel):
     access_token: str
     token_type: str
+
+
+class AccountDeleteRequest(BaseModel):
+    password: str = Field(..., min_length=1)
 
 
 class TokenPayload(BaseModel):

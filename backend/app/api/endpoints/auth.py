@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from datetime import timedelta
@@ -7,8 +7,14 @@ from typing import Any
 from app.core.database import get_db
 from app.core import security
 from app.core.config import settings
-from app.models.models import User
-from app.schemas.user import UserCreate, UserCurrencyPreferencesUpdate, UserResponse, Token
+from app.models.models import Budget, Category, ExchangeRate, PaymentMethod, Transaction, User
+from app.schemas.user import (
+    AccountDeleteRequest,
+    Token,
+    UserCreate,
+    UserCurrencyPreferencesUpdate,
+    UserResponse,
+)
 from app.api.deps import get_current_user
 
 router = APIRouter()
@@ -110,3 +116,44 @@ def put_user_preferences(
 ) -> Any:
     """Update display and/or reporting currency preferences for the authenticated user."""
     return _apply_currency_preferences(preferences, db, current_user)
+
+
+@router.post("/me/delete", status_code=status.HTTP_204_NO_CONTENT)
+def delete_current_user_account(
+    payload: AccountDeleteRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """Re-authenticate and atomically delete the current user and all owned data."""
+    if not security.verify_password(payload.password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Incorrect password",
+        )
+
+    user_id = current_user.id
+    try:
+        db.query(Transaction).filter(Transaction.user_id == user_id).delete(
+            synchronize_session=False
+        )
+        db.query(Budget).filter(Budget.user_id == user_id).delete(
+            synchronize_session=False
+        )
+        db.query(Category).filter(Category.user_id == user_id).delete(
+            synchronize_session=False
+        )
+        db.query(PaymentMethod).filter(PaymentMethod.user_id == user_id).delete(
+            synchronize_session=False
+        )
+        db.query(ExchangeRate).filter(ExchangeRate.user_id == user_id).delete(
+            synchronize_session=False
+        )
+        db.query(User).filter(User.id == user_id).delete(
+            synchronize_session=False
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
