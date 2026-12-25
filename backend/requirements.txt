@@ -12,5 +12,5 @@ pydantic-settings==2.16.2
 pyjwt==2.15.1
 pytest==9.2.0
 python-multipart==0.0.33
-sqlalchemy==2.1.6
+sqlalchemy==2.1.10
 uvicorn==0.54.0
